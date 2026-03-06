@@ -1,0 +1,87 @@
+{
+  "projectType": "frontend",
+  "projectName": "The Simpsons Character Cards",
+  "projectDescription": "A web application that creates interactive character cards from The Simpsons API with 3D Homer Simpson model using ThreeJS",
+  "theme": "almond",
+  "primaryColor": "#f8db27",
+  "lightColor": "#DCE4F9",
+  "darkColor": null,
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": [
+          "introduction",
+          "features",
+          "demo"
+        ]
+      },
+      {
+        "group": "Architecture",
+        "pages": [
+          "architecture/overview",
+          "architecture/project-structure",
+          "architecture/module-system"
+        ]
+      },
+      {
+        "group": "Components",
+        "pages": [
+          "components/simpsons-app",
+          "components/api-consumer",
+          "components/character-renderer",
+          "components/pagination-manager",
+          "components/lazy-loader"
+        ]
+      },
+      {
+        "group": "3D Integration",
+        "pages": [
+          "threejs/setup",
+          "threejs/homer-model",
+          "threejs/scene-configuration"
+        ]
+      },
+      {
+        "group": "Styling",
+        "pages": [
+          "styling/tailwind-setup",
+          "styling/custom-colors",
+          "styling/responsive-design"
+        ]
+      },
+      {
+        "group": "API Integration",
+        "pages": [
+          "api/simpsons-api",
+          "api/error-handling",
+          "api/caching-strategy",
+          "api/circuit-breaker"
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Character cards generated from The Simpsons API",
+    "Pagination for browsing characters",
+    "3D Homer Simpson model with ThreeJS",
+    "Circuit breaker pattern for API resilience",
+    "Response caching with TTL",
+    "Lazy loading for images",
+    "Secure image URL sanitization",
+    "Responsive UI with Tailwind CSS"
+  ],
+  "publicApiSurface": [
+    "SimpsonsApp",
+    "ApiConsumer.loadInitial()",
+    "ApiConsumer.next()",
+    "ApiConsumer.previous()",
+    "SecureCharacterRenderer.renderCharacters()",
+    "SecureCharacterRenderer.showLoading()",
+    "SecureCharacterRenderer.showError()",
+    "SimpsonsPaginationManager.loadPage()",
+    "SimpsonsPaginationManager.nextPage()",
+    "SimpsonsPaginationManager.prevPage()",
+    "ImageLazyLoader"
+  ]
+}
