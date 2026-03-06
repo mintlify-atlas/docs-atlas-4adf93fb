@@ -1,0 +1,374 @@
+---
+title: 'Features'
+description: 'Explore the key features of The Simpsons Character Cards application'
+icon: 'sparkles'
+---
+
+<Note>
+  Check out the live demo at [thesimpsonscharactercards.netlify.app](https://thesimpsonscharactercards.netlify.app/)
+</Note>
+
+## Overview
+
+The Simpsons Character Cards is a modern web application that combines API consumption with 3D graphics to create an engaging character browsing experience. Built with vanilla JavaScript and enhanced with ThreeJS, it showcases best practices in web development.
+
+## Core Features
+
+<CardGroup cols={2}>
+  <Card title="Dynamic Character Cards" icon="id-card">
+    Browse through hundreds of characters from The Simpsons TV show with dynamically generated cards displaying character information.
+  </Card>
+  
+  <Card title="3D Homer Model" icon="cube">
+    Interactive 3D model of Homer Simpson rendered with ThreeJS, featuring auto-rotation and orbit controls.
+  </Card>
+  
+  <Card title="Smart Pagination" icon="arrows-left-right">
+    Navigate through character pages with intelligent pagination that includes caching and state management.
+  </Card>
+  
+  <Card title="Responsive Design" icon="mobile">
+    Fully responsive layout built with Tailwind CSS, optimized for desktop, tablet, and mobile devices.
+  </Card>
+</CardGroup>
+
+---
+
+## Character Cards System
+
+### API Integration
+
+The application consumes The Simpsons API to fetch character data dynamically:
+
+```javascript
+const res = await fetch(
+  `https://thesimpsonsapi.com/api/characters?page=${page}`,
+  { signal: controller.signal }
+);
+
+const json = await res.json();
+```
+
+### Card Rendering
+
+Each character card is dynamically created with the following information:
+
+- **Character Name**: Displayed prominently
+- **Portrait Image**: Lazy-loaded character portrait from the API
+- **Age**: Character's age if available
+- **Occupation**: What the character does
+- **Gender**: Character's gender
+
+```javascript
+const card = document.createElement('div');
+card.className = 'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+```
+
+<Tip>
+  Cards feature hover effects that enhance the shadow for better user interaction feedback.
+</Tip>
+
+### Image Handling
+
+The application includes robust image handling:
+
+```javascript
+sanitizeImageUrl(character) {
+  if (!character.portrait_path) {
+    return 'https://via.placeholder.com/200x200/cccccc/666666?text=No+Image';
+  }
+
+  const path = String(character.portrait_path);
+
+  if (!path.startsWith('/') || path.includes('..') || path.includes('//')) {
+    console.warn('Invalid image path:', path);
+    return 'https://via.placeholder.com/200x200/cccccc/666666?text=Invalid+Image';
+  }
+
+  return `https://cdn.thesimpsonsapi.com/200${path}`;
+}
+```
+
+**Security Features:**
+- Path validation to prevent directory traversal
+- Fallback placeholder images for missing or invalid paths
+- Lazy loading with `loading="lazy"` attribute
+- Error handling with `onerror` callbacks
+
+---
+
+## Advanced Pagination System
+
+### Circuit Breaker Pattern
+
+The application implements a circuit breaker pattern to handle API failures gracefully:
+
+```javascript
+this.circuit = {
+  failures: 0,
+  maxFailures: 3,
+  state: 'CLOSED',
+  lastFailureTime: null,
+  resetTimeout: 10000 //10 secs
+};
+```
+
+**States:**
+- `CLOSED`: Normal operation, requests allowed
+- `OPEN`: Too many failures, requests blocked
+- `HALF_OPEN`: Testing if service recovered
+
+### Retry Logic
+
+Automatic retry with exponential backoff:
+
+```javascript
+async retry(fn, retries = 2, delay = 500) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (retries <= 0) throw error;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return this.retry(fn, retries - 1, delay * 2);
+  }
+}
+```
+
+### Intelligent Caching
+
+Pages are cached for 5 minutes to reduce API calls:
+
+```javascript
+this.cacheTTL = 5 * 60 * 1000; //5 mins
+
+if (this.state.cache.has(cacheKey)) {
+  const cached = this.state.cache.get(cacheKey);
+  if (Date.now() - cached.timestamp < this.cacheTTL) {
+    return cached.data;
+  }
+}
+```
+
+### Debounced Navigation
+
+Prevents rapid clicking from triggering multiple API calls:
+
+```javascript
+let debounce;
+
+document.querySelectorAll('.next-page-api').forEach(btn => {
+  btn.addEventListener('click', () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      this.api.next();
+    }, 100);
+  });
+});
+```
+
+---
+
+## 3D Graphics with ThreeJS
+
+### Scene Setup
+
+The application creates an immersive 3D experience:
+
+```javascript
+const scene = new THREE.Scene();
+scene.background = null; // Transparent background
+
+const camera = new THREE.PerspectiveCamera(
+  30,
+  canvas.clientWidth / canvas.clientHeight,
+  0.1,
+  1000
+);
+camera.position.set(0, 3, 15);
+```
+
+### Lighting Configuration
+
+Multiple light sources for realistic rendering:
+
+```javascript
+// Ambient light for base illumination
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+// Directional light for shadows and depth
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+
+// Hemisphere light for natural lighting
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.3));
+```
+
+### Orbit Controls
+
+Interactive controls with auto-rotation:
+
+```javascript
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enableZoom = false;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 5;
+controls.maxPolarAngle = Math.PI / 2;
+```
+
+<Note>
+  Zoom and pan are disabled to maintain a consistent viewing experience, while rotation is enabled for interaction.
+</Note>
+
+### Performance Optimization
+
+```javascript
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: false
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+```
+
+**Optimizations:**
+- Pixel ratio capped at 2 to prevent performance issues on high-DPI displays
+- `powerPreference: 'high-performance'` for better GPU utilization
+- Frustum culling enabled for off-screen geometry
+- Material precision set to `'mediump'` for balance
+
+---
+
+## State Management
+
+### Loading States
+
+The application handles three main states:
+
+**Loading:**
+```javascript
+showLoading() {
+  this.container.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = './img/ic_loading.gif';
+  img.alt = 'Loading characters';
+  this.container.appendChild(img);
+}
+```
+
+**Error:**
+```javascript
+showError(message, onRetry) {
+  const button = document.createElement('button');
+  button.textContent = 'Retry';
+  button.addEventListener('click', onRetry);
+}
+```
+
+**Empty:**
+```javascript
+showEmpty() {
+  this.container.innerHTML = '';
+  const p = document.createElement('p');
+  p.textContent = 'No more characters.';
+  this.container.appendChild(p);
+}
+```
+
+### Button State Management
+
+Navigation buttons are dynamically enabled/disabled:
+
+```javascript
+toggleButtonState(buttons, disabled) {
+  list.forEach(button => {
+    button.disabled = disabled;
+    button.classList.toggle('opacity-50', disabled);
+    button.classList.toggle('cursor-not-allowed', disabled);
+    button.classList.toggle('pointer-events-none', disabled);
+  });
+}
+```
+
+---
+
+## Responsive Design
+
+The application uses Tailwind CSS for responsive layouts:
+
+```html
+<div id="characters-container"
+  class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+</div>
+```
+
+**Breakpoints:**
+- Mobile: 1 column
+- Small devices: 2 columns
+- Medium devices: 3 columns
+- Large devices: 4 columns
+
+<Tip>
+  The 3D canvas also responds to screen size changes with a debounced resize handler.
+</Tip>
+
+---
+
+## Resource Management
+
+### Memory Cleanup
+
+Proper disposal of 3D resources:
+
+```javascript
+function disposeModel(model) {
+  model.traverse(child => {
+    if (child.isMesh) {
+      child.geometry?.dispose();
+      if (Array.isArray(child.material)) {
+        child.material.forEach(m => m.dispose());
+      } else {
+        child.material?.dispose();
+      }
+    }
+  });
+  scene.remove(model);
+}
+```
+
+### Cleanup on Unload
+
+```javascript
+window.addEventListener("beforeunload", () => {
+  cancelAnimationFrame(animationId);
+  controls.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
+```
+
+---
+
+## Technology Stack
+
+<CardGroup cols={2}>
+  <Card title="Vanilla JavaScript" icon="js">
+    Pure JavaScript with ES6+ features, no frameworks required
+  </Card>
+  
+  <Card title="ThreeJS" icon="cube">
+    3D graphics library for rendering Homer Simpson model
+  </Card>
+  
+  <Card title="Tailwind CSS" icon="paintbrush">
+    Utility-first CSS framework for responsive design
+  </Card>
+  
+  <Card title="The Simpsons API" icon="database">
+    RESTful API providing character data and images
+  </Card>
+</CardGroup>

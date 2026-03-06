@@ -1,0 +1,366 @@
+---
+title: "Error Handling"
+description: "Comprehensive error recovery with retry logic, circuit breaker integration, and user feedback"
+---
+
+## Overview
+
+The application implements a multi-layered error handling strategy that combines retry logic, circuit breaker protection, and graceful user feedback to ensure a resilient API experience.
+
+## Error Categories
+
+### Network Errors
+
+<Accordion title="Offline Detection">
+  The system checks network connectivity before making requests:
+  ```javascript
+  if (!navigator.onLine) {
+    throw new Error('OFFLINE');
+  }
+  ```
+  See: `SimpsonsPaginationManager.js:91-93`
+  
+  **User Impact**: Error state displayed with retry button
+</Accordion>
+
+<Accordion title="Timeout Errors">
+  Requests that exceed 10 seconds are automatically aborted:
+  ```javascript
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  ```
+  See: `SimpsonsPaginationManager.js:99-100`
+  
+  **Error Type**: `AbortError`  
+  **Retry Behavior**: Not retried (immediate failure)
+</Accordion>
+
+### HTTP Errors
+
+```javascript
+if (!res.ok) {
+  throw new Error(`HTTP ${res.status}`);
+}
+```
+
+See: `SimpsonsPaginationManager.js:109-111`
+
+<Info>
+  HTTP errors (4xx, 5xx) are eligible for retry with exponential backoff.
+</Info>
+
+### Data Validation Errors
+
+```javascript
+const json = await res.json();
+
+if (!Array.isArray(json.results)) {
+  throw new Error('Invalid API response');
+}
+```
+
+See: `SimpsonsPaginationManager.js:113-117`
+
+**Validation checks:**
+- Response must contain `results` field
+- `results` must be an array
+- Invalid responses are retried
+
+### Circuit Breaker Errors
+
+```javascript
+if (!this.canMakeRequest()) {
+  throw new Error('Circuit breaker open');
+}
+```
+
+See: `SimpsonsPaginationManager.js:95-97`
+
+<Warning>
+  Circuit breaker errors are NOT retried to prevent overwhelming a failing service.
+</Warning>
+
+## Retry Logic
+
+### Retry Configuration
+
+```javascript
+async retry(fn, retries = 2, delay = 500) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (retries <= 0) throw error;
+    
+    // Don't retry certain errors
+    if (error.name === 'AbortError' || error.message === 'Circuit breaker open') {
+      throw error;
+    }
+    
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return this.retry(fn, retries - 1, delay * 2);
+  }
+}
+```
+
+See: `SimpsonsPaginationManager.js:36-49`
+
+### Retry Parameters
+
+| Parameter | Default Value | Description |
+|-----------|--------------|-------------|
+| `retries` | 2 | Maximum retry attempts |
+| `delay` | 500ms | Initial delay before first retry |
+| Backoff | 2x | Delay multiplier (exponential) |
+
+### Retry Timeline
+
+<Steps>
+  <Step title="Initial Request">
+    First attempt with no delay
+  </Step>
+  
+  <Step title="First Retry">
+    Wait 500ms, then retry
+  </Step>
+  
+  <Step title="Second Retry">
+    Wait 1000ms (500ms × 2), then retry
+  </Step>
+  
+  <Step title="Failure">
+    After 3 total attempts, throw error
+  </Step>
+</Steps>
+
+**Total retry duration**: 1.5 seconds before giving up
+
+### Non-Retryable Errors
+
+<Warning>
+  The following errors immediately fail without retry:
+</Warning>
+
+1. **AbortError** - Request timeout (10 seconds)
+2. **Circuit breaker open** - Service protection active
+
+```javascript
+if (error.name === 'AbortError' || error.message === 'Circuit breaker open') {
+  throw error;
+}
+```
+
+See: `SimpsonsPaginationManager.js:42-44`
+
+## Circuit Breaker Integration
+
+### Failure Tracking
+
+Every failed request increments the failure counter:
+
+```javascript
+catch (error) {
+  if (this.circuit.state === 'HALF_OPEN') {
+    this.circuit.state = 'OPEN';
+    this.circuit.lastFailureTime = Date.now();
+    console.log('Circuit breaker reopened after failed test');
+  } else {
+    this.circuit.failures++;
+    
+    if (this.circuit.failures >= this.circuit.maxFailures) {
+      this.circuit.state = 'OPEN';
+      this.circuit.lastFailureTime = Date.now();
+      console.log('Circuit breaker opened');
+    }
+  }
+  
+  throw error;
+}
+```
+
+See: `SimpsonsPaginationManager.js:130-145`
+
+### Success Reset
+
+Successful requests reset the failure counter:
+
+```javascript
+if (this.circuit.state === 'HALF_OPEN') {
+  console.log('Circuit breaker recovered');
+}
+this.circuit.failures = 0;
+this.circuit.state = 'CLOSED';
+```
+
+See: `SimpsonsPaginationManager.js:122-126`
+
+For more details, see [Circuit Breaker](/api/circuit-breaker).
+
+## User Feedback
+
+### Error Display
+
+When an error occurs, the UI shows a user-friendly error state:
+
+```javascript
+catch (error) {
+  console.error(error);
+  this.renderer.showError(
+    'Failed to load information',
+    () => this.loadPage(this.pagination.state.currentPage)
+  );
+}
+```
+
+See: `api/api_consumer.js:69-75`
+
+### Error State Components
+
+<Accordion title="Error Message">
+  ```javascript
+  const p = document.createElement("p");
+  p.className = "text-red-500 mb-2";
+  p.textContent = "Failed to load information";
+  ```
+  See: `api_consumer.js:29-31`
+</Accordion>
+
+<Accordion title="Retry Button">
+  ```javascript
+  const retryBtn = document.createElement("button");
+  retryBtn.className = "px-4 py-2 bg-blue-500 text-white rounded";
+  retryBtn.textContent = "Retry";
+  
+  retryBtn.addEventListener("click", () => {
+    loadCharacters(currentPage);
+  });
+  ```
+  See: `api_consumer.js:33-39`
+  
+  Clicking retry reloads the current page
+</Accordion>
+
+### Loading State Management
+
+<Info>
+  During loading, navigation buttons are disabled to prevent race conditions.
+</Info>
+
+```javascript
+async loadPage(page) {
+  this.renderer.showLoading();
+  
+  try {
+    const data = await this.pagination.loadPage(page);
+    
+    if (!data || data.results.length === 0) {
+      this.renderer.showEmpty();
+      this.updateNavigationButtons(false);
+      return;
+    }
+    
+    this.renderer.renderCharacters(data.results);
+    this.updateNavigationButtons(true);
+    
+  } catch (error) {
+    // Error handling
+  }
+}
+```
+
+See: `api/api_consumer.js:54-76`
+
+## Error Recovery Flow
+
+<Steps>
+  <Step title="Error Occurs">
+    API request fails (network, HTTP, validation, etc.)
+  </Step>
+  
+  <Step title="Check Retry Eligibility">
+    - AbortError? → Fail immediately
+    - Circuit breaker open? → Fail immediately
+    - Other errors? → Continue to retry
+  </Step>
+  
+  <Step title="Exponential Backoff">
+    - Wait 500ms → Retry #1
+    - Wait 1000ms → Retry #2
+    - If still failing → Continue to error tracking
+  </Step>
+  
+  <Step title="Update Circuit Breaker">
+    Increment failure counter. If failures ≥ 3, open circuit breaker.
+  </Step>
+  
+  <Step title="Display Error UI">
+    Show "Failed to load information" with retry button
+  </Step>
+  
+  <Step title="User Retry">
+    User clicks retry → Restart from Step 1
+  </Step>
+</Steps>
+
+## Empty State Handling
+
+<Info>
+  Empty results (no characters on page) are NOT errors. They disable the next button gracefully.
+</Info>
+
+```javascript
+if (!data || data.results.length === 0) {
+  this.renderer.showEmpty();
+  this.updateNavigationButtons(false);
+  return;
+}
+```
+
+See: `api/api_consumer.js:60-64`
+
+## Console Logging
+
+All errors are logged to the console for debugging:
+
+```javascript
+catch (error) {
+  console.error(error);
+  // Show user-friendly error
+}
+```
+
+**Logged events:**
+- Circuit breaker state changes
+- Invalid image paths
+- API fetch failures
+- Data validation errors
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Fail Fast" icon="bolt">
+    Don't retry circuit breaker or timeout errors
+  </Card>
+  <Card title="Exponential Backoff" icon="clock">
+    Gradually increase delay between retries
+  </Card>
+  <Card title="User Feedback" icon="message">
+    Always show actionable error messages
+  </Card>
+  <Card title="Enable Recovery" icon="rotate">
+    Provide retry button for manual recovery
+  </Card>
+</CardGroup>
+
+## Related Topics
+
+<CardGroup cols={3}>
+  <Card title="The Simpsons API" icon="plug" href="/api/simpsons-api">
+    API endpoint and response structure
+  </Card>
+  <Card title="Circuit Breaker" icon="shield" href="/api/circuit-breaker">
+    Automatic failure protection
+  </Card>
+  <Card title="Caching Strategy" icon="database" href="/api/caching-strategy">
+    Reduce error likelihood with caching
+  </Card>
+</CardGroup>

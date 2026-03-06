@@ -1,0 +1,537 @@
+---
+title: Project Structure
+description: Detailed breakdown of the directory structure, file organization, and naming conventions
+---
+
+## Directory Overview
+
+The project follows a **domain-driven structure** with clear separation between assets, business logic, and configuration.
+
+```
+source/
+├── src/                      # Source files
+│   ├── fonts/                # Typography assets
+│   ├── img/                  # Image assets
+│   ├── js/                   # JavaScript modules
+│   │   ├── api/              # API layer
+│   │   ├── render/           # UI rendering
+│   │   ├── three/            # 3D visualization
+│   │   └── utils/            # Shared utilities
+│   ├── models/               # 3D model files
+│   ├── index.html            # Application entry point
+│   ├── input.css             # Tailwind input styles
+│   └── output.css            # Generated CSS
+├── tailwind.config.js        # Tailwind configuration
+└── package.json              # Dependencies & scripts
+```
+
+## Root Level Structure
+
+<Accordion title="src/ - Source Directory">
+  Contains all application source code, assets, and entry points.
+  
+  **Purpose:** Single source of truth for all client-side files
+  
+  **Build Output:** This directory is served directly in development
+</Accordion>
+
+<Accordion title="tailwind.config.js - Styling Configuration">
+  Configures Tailwind CSS with custom colors and content paths.
+  
+  ```javascript tailwind.config.js:1-13
+  /** @type {import('tailwindcss').Config} */
+  export default {
+    content: ["./src/**/*.{html,js}"],
+    theme: {
+      extend: {
+        colors: {
+          Lavender: "#DCE4F9",
+          Amarillo: "\t#f8db27"
+        }
+      },
+    },
+    plugins: [],
+  }
+  ```
+  
+  **Custom Colors:**
+  - `Lavender` (#DCE4F9): Used for navigation and buttons
+  - `Amarillo` (#f8db27): Simpsons-themed yellow for accents
+</Accordion>
+
+## JavaScript Directory (`src/js/`)
+
+The core application logic is organized by domain:
+
+### Directory Structure
+
+<CardGroup cols={2}>
+  <Card title="api/" icon="plug">
+    API consumption and data management
+  </Card>
+  <Card title="render/" icon="paintbrush">
+    DOM manipulation and UI rendering
+  </Card>
+  <Card title="three/" icon="cube">
+    3D graphics and Three.js scene
+  </Card>
+  <Card title="utils/" icon="wrench">
+    Shared utilities and helpers
+  </Card>
+</CardGroup>
+
+### File Inventory
+
+| File | Lines | Purpose | Layer |
+|------|-------|---------|-------|
+| `main.js` | 6 | Application bootstrap | Entry |
+| `api/SimpsonsApp.js` | 44 | Main controller | Application |
+| `api/ApiConsumer.js` | 92 | API orchestration | Application |
+| `api/SimpsonsPaginationManager.js` | 170 | Network & state | Data |
+| `render/SecureCharacterRenderer.js` | 134 | UI rendering | Presentation |
+| `utils/ImageLazyLoader.js` | 61 | Performance optimization | Utility |
+| `utils/scroll_buttons.js` | 17 | Navigation helpers | Utility |
+| `three/3d_homer_main.js` | 130 | 3D scene management | Visualization |
+
+## API Layer (`js/api/`)
+
+Handles all external data operations and business logic.
+
+### SimpsonsApp.js
+
+**Role:** Application Controller (Singleton)
+
+```javascript SimpsonsApp.js:3-8
+export class SimpsonsApp {
+
+    constructor() {
+        this.api = null;
+        this.init();
+    }
+```
+
+**Responsibilities:**
+- Initializes the application on DOMContentLoaded
+- Sets up navigation button event handlers
+- Implements debouncing for user interactions
+- Delegates to `ApiConsumer` for data operations
+
+**Key Methods:**
+- `init()`: Wires up DOM references and creates ApiConsumer
+- `setupNavigation()`: Attaches event listeners with debouncing
+
+<Note>
+The 100ms debounce prevents rapid button clicks from overwhelming the API.
+</Note>
+
+### ApiConsumer.js
+
+**Role:** Facade/Orchestrator
+
+```javascript api_consumer.js:6-16
+export class ApiConsumer {
+
+    constructor(container, nextBtn, prevBtn) {
+        this.container = container;
+        this.renderer = new SecureCharacterRenderer(container);
+        this.pagination = new SimpsonsPaginationManager();
+        this.lazyLoader = new ImageLazyLoader(container);
+
+        this.nextBtn = nextBtn;
+        this.prevBtn = prevBtn;
+    }
+```
+
+**Responsibilities:**
+- Coordinates between pagination, rendering, and lazy loading
+- Manages navigation button states (enabled/disabled)
+- Handles loading, error, and empty states
+- Provides high-level `next()` and `previous()` methods
+
+**Dependency Composition:**
+- Creates and owns `SecureCharacterRenderer`
+- Creates and owns `SimpsonsPaginationManager`
+- Creates and owns `ImageLazyLoader`
+
+### SimpsonsPaginationManager.js
+
+**Role:** Data Layer (State + Network)
+
+```javascript SimpsonsPaginationManager.js:1-19
+export class SimpsonsPaginationManager {
+    constructor() {
+        this.state = {
+            currentPage: 1,
+            isLoading: false,
+            hasNextPage: true,
+            cache: new Map()
+        };
+
+        this.cacheTTL = 5 * 60 * 1000; //5 secs
+
+        this.circuit = {
+            failures: 0,
+            maxFailures: 3,
+            state: 'CLOSED',
+            lastFailureTime: null,
+            resetTimeout: 10000 //10 secs
+        };
+    }
+```
+
+**Responsibilities:**
+- Fetches data from The Simpsons API
+- Implements circuit breaker pattern
+- Manages cache with 5-minute TTL
+- Provides retry logic with exponential backoff
+- Tracks pagination state
+
+**State Management:**
+- Uses plain object for state (no framework)
+- Cache uses native `Map` for O(1) lookups
+- Automatic cache cleanup on each request
+
+## Render Layer (`js/render/`)
+
+Handles all DOM manipulation and UI state.
+
+### SecureCharacterRenderer.js
+
+**Role:** View/Renderer with Security
+
+```javascript SecureCharacterRenderer.js:1-5
+export class SecureCharacterRenderer {
+
+    constructor(container) {
+        this.container = container;
+    }
+```
+
+**Responsibilities:**
+- Creates character card DOM elements
+- Renders loading/error/empty states
+- Sanitizes image URLs for security
+- Uses `textContent` to prevent XSS
+
+**Factory Methods:**
+- `createCharacterCard()`: Main card factory
+- `createImage()`: Image element with lazy loading attributes
+- `createInfo()`: Info section with character details
+
+**State UI Methods:**
+- `showLoading()`: Animated loading GIF
+- `showError()`: Error message with retry button
+- `showEmpty()`: "No more characters" message
+
+<Note type="warning">
+All text insertion uses `textContent` instead of `innerHTML` to prevent XSS attacks.
+</Note>
+
+## Utilities Layer (`js/utils/`)
+
+Shared functionality used across the application.
+
+### ImageLazyLoader.js
+
+**Role:** Performance Optimizer
+
+```javascript ImageLazyLoader.js:1-16
+export class ImageLazyLoader {
+    constructor(container) {
+        this.container = container;
+
+        this.observer = new IntersectionObserver(
+            this.onIntersection.bind(this),
+            {
+                root: null,
+                rootMargin: '50px',
+                threshold: 0.1
+            }
+        );
+
+        this.observeExistingImages();
+        this.observeNewImages();
+    }
+```
+
+**Responsibilities:**
+- Lazy loads images using IntersectionObserver
+- Automatically observes dynamically added images
+- Uses MutationObserver to watch for new DOM nodes
+
+**Configuration:**
+- **rootMargin**: 50px preload buffer
+- **threshold**: 0.1 (triggers when 10% visible)
+
+### scroll_buttons.js
+
+**Role:** Navigation Utility
+
+```javascript scroll_buttons.js:1-17
+document.addEventListener("DOMContentLoaded", () => {
+    const buttons = document.querySelectorAll(".nav-btn");
+
+    buttons.forEach(button => {
+        button.addEventListener("click", () => {
+            const targetId = button.dataset.target;
+            const section = document.getElementById(targetId);
+
+            if (section) {
+                section.scrollIntoView({
+                    behavior: "smooth"
+                });
+            }
+        });
+    });
+});
+```
+
+**Responsibilities:**
+- Smooth scrolling between page sections
+- Uses `data-target` attributes for configuration
+- No dependencies on other modules
+
+## 3D Visualization (`js/three/`)
+
+### 3d_homer_main.js
+
+**Role:** Independent 3D Scene Manager
+
+```javascript 3d_homer_main.js:1-10
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById("three-canvas");
+const container = document.getElementById("three-container");
+
+// Scene
+const scene = new THREE.Scene();
+scene.background = null;
+```
+
+**Responsibilities:**
+- Loads Homer Simpson GLTF 3D model
+- Configures Three.js scene, camera, and renderer
+- Implements orbit controls with auto-rotation
+- Manages WebGL resources and cleanup
+- Handles responsive canvas resizing
+
+**External Dependencies:**
+- Three.js (via CDN importmap in index.html:10-17)
+- OrbitControls addon
+- GLTFLoader addon
+
+**Performance Features:**
+- Debounced resize handler (100ms)
+- Resource disposal on beforeunload
+- Frustum culling enabled
+- Medium precision materials
+
+<Note>
+This module is completely independent from the API/render layers and could be removed without affecting character card functionality.
+</Note>
+
+## Asset Directories
+
+### `src/fonts/`
+
+Custom Simpsons-themed typography.
+
+```
+fonts/
+└── Simpsonfont DEMO.otf    # Display font for branding
+```
+
+### `src/img/`
+
+Static image assets used in the UI.
+
+```
+img/
+├── bg_simpsons.jpg         # Hero section background
+├── ic_donut.png            # Logo/favicon (donut icon)
+└── ic_loading.gif          # Loading state animation
+```
+
+**Usage in HTML:**
+```html index.html:24
+<img class="logo-link mx-auto mb-4 w-28 h-28" src="img/ic_donut.png"
+    alt="logo perfumeria elixir">
+```
+
+### `src/models/`
+
+3D model files for Three.js rendering.
+
+```
+models/
+└── homer_simpson/
+    ├── scene.gltf          # GLTF 3D model definition
+    └── scene.bin           # Binary geometry/texture data
+```
+
+**Loaded in:** `3d_homer_main.js:70`
+
+## Entry Point (`src/index.html`)
+
+The single-page application entry point.
+
+### Key Sections
+
+<Accordion title="Import Map (Lines 10-17)">
+  Defines external module mappings for Three.js CDN imports.
+  
+  ```html index.html:10-17
+  <script type="importmap">
+      {
+      "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/"
+      }
+      }
+  </script>
+  ```
+  
+  Allows imports like `import * as THREE from 'three'` to resolve to CDN.
+</Accordion>
+
+<Accordion title="Hero Section (Lines 34-46)">
+  Landing section with title and 3D canvas.
+  
+  Contains:
+  - Background image (`bg_simpsons.jpg`)
+  - Application title
+  - Three.js canvas container (`#three-container`)
+</Accordion>
+
+<Accordion title="Characters Section (Lines 48-66)">
+  Main content area for character cards.
+  
+  Contains:
+  - Section title
+  - Pagination buttons (Previous/Next)
+  - Character card grid container (`#characters-container`)
+  - TailwindCSS grid: responsive columns (1/2/3/4)
+</Accordion>
+
+<Accordion title="Script Loading (Lines 71-73)">
+  Three separate script tags load modules:
+  
+  ```html index.html:71-73
+  <script type="module" src="./js/three/3d_homer_main.js"></script>
+  <script type="module" src="./js/main.js"></script>
+  <script src="./js/utils/scroll_buttons.js"></script>
+  ```
+  
+  **Order matters:**
+  1. 3D scene initializes first (independent)
+  2. Main app initializes second (depends on DOM)
+  3. Scroll utility loads last (utility only)
+</Accordion>
+
+## File Naming Conventions
+
+<CardGroup cols={2}>
+  <Card title="PascalCase Classes" icon="code">
+    `SimpsonsApp.js`, `ApiConsumer.js`
+    
+    Files exporting classes use PascalCase matching the class name
+  </Card>
+  <Card title="snake_case Utilities" icon="wrench">
+    `scroll_buttons.js`, `api_consumer.js`
+    
+    Utility scripts and alternative implementations use snake_case
+  </Card>
+  <Card title="3d_ Prefix" icon="cube">
+    `3d_homer_main.js`
+    
+    3D-related files use descriptive prefixes
+  </Card>
+  <Card title="Domain Folders" icon="folder">
+    `api/`, `render/`, `utils/`, `three/`
+    
+    Lowercase folder names group by domain
+  </Card>
+</CardGroup>
+
+## Module Organization Principles
+
+### Single Responsibility
+
+Each module has one clear purpose:
+- **SimpsonsApp**: Application lifecycle
+- **ApiConsumer**: Coordination
+- **SimpsonsPaginationManager**: Data fetching
+- **SecureCharacterRenderer**: UI rendering
+- **ImageLazyLoader**: Image optimization
+
+### Layered Dependencies
+
+Modules follow a strict dependency hierarchy:
+
+```
+main.js
+  └── SimpsonsApp
+        └── ApiConsumer
+              ├── SimpsonsPaginationManager
+              ├── SecureCharacterRenderer
+              └── ImageLazyLoader
+```
+
+**Rule:** Lower layers never import from higher layers.
+
+### Domain Isolation
+
+The 3D visualization is completely isolated:
+
+```
+index.html
+  ├── main.js (API/Cards)
+  └── 3d_homer_main.js (Three.js)
+```
+
+Both can function independently.
+
+## Configuration Files
+
+### Tailwind Configuration
+
+Minimal custom configuration:
+
+```javascript tailwind.config.js:4-9
+theme: {
+  extend: {
+    colors: {
+      Lavender: "#DCE4F9",
+      Amarillo: "\t#f8db27"
+    }
+  },
+},
+```
+
+**Content Scanning:**
+```javascript tailwind.config.js:3
+content: ["./src/**/*.{html,js}"],
+```
+
+Scans all HTML and JS files for class usage.
+
+## Build Output
+
+### Generated Files
+
+- **output.css**: Generated by Tailwind CLI from `input.css`
+- Used in production builds
+- Should not be edited manually
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture Overview" icon="sitemap" href="/architecture/overview">
+    Learn about design patterns and data flow
+  </Card>
+  <Card title="Module System" icon="puzzle-piece" href="/architecture/module-system">
+    Explore ES6 imports and dependency graph
+  </Card>
+</CardGroup>

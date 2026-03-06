@@ -1,0 +1,333 @@
+---
+title: Architecture Overview
+description: High-level architecture, design patterns, and data flow of The Simpsons Character Cards application
+---
+
+## Introduction
+
+The Simpsons Character Cards is a modern single-page application (SPA) built with vanilla JavaScript and ES6 modules. It follows a **component-based architecture** with clear separation of concerns, implementing several enterprise-level design patterns for robust API consumption and rendering.
+
+<CardGroup cols={2}>
+  <Card title="Module Count" icon="cube">
+    8 ES6 modules organized by domain
+  </Card>
+  <Card title="Architecture Style" icon="layer-group">
+    Modular MVC with separation of concerns
+  </Card>
+  <Card title="Design Patterns" icon="code">
+    Circuit Breaker, Observer, Singleton, Factory
+  </Card>
+  <Card title="External Dependencies" icon="box">
+    Three.js (3D rendering), Tailwind CSS (styling)
+  </Card>
+</CardGroup>
+
+## High-Level Architecture
+
+The application follows a **layered architecture** with distinct responsibilities:
+
+```mermaid
+graph TD
+    A[index.html - Entry Point] --> B[main.js - Application Bootstrap]
+    B --> C[SimpsonsApp - Controller]
+    C --> D[ApiConsumer - API Orchestrator]
+    D --> E[SimpsonsPaginationManager - State & Network]
+    D --> F[SecureCharacterRenderer - UI Layer]
+    D --> G[ImageLazyLoader - Performance]
+    H[3d_homer_main.js - 3D Scene] --> A
+    I[scroll_buttons.js - Navigation Utils] --> A
+```
+
+### Core Layers
+
+<Accordion title="Presentation Layer">
+  **Files:** `SecureCharacterRenderer.js`, `ImageLazyLoader.js`
+  
+  Handles all DOM manipulation and UI rendering:
+  - Character card creation with secure HTML generation
+  - State-based UI (loading, error, empty states)
+  - Lazy loading of images for performance
+  - XSS prevention through URL sanitization
+</Accordion>
+
+<Accordion title="Application Layer">
+  **Files:** `SimpsonsApp.js`, `ApiConsumer.js`
+  
+  Manages application logic and coordination:
+  - Event handling and user interactions
+  - Coordination between API and rendering
+  - Navigation button state management
+  - Debouncing for user input
+</Accordion>
+
+<Accordion title="Data Layer">
+  **Files:** `SimpsonsPaginationManager.js`
+  
+  Handles all data operations:
+  - API communication with The Simpsons API
+  - State management (pagination, loading, caching)
+  - Network resilience (circuit breaker, retry logic)
+  - Cache management with TTL
+</Accordion>
+
+<Accordion title="3D Visualization Layer">
+  **Files:** `3d_homer_main.js`
+  
+  Independent Three.js scene:
+  - GLTF 3D model loading
+  - Camera controls and animations
+  - Resource cleanup and memory management
+  - Responsive canvas resizing
+</Accordion>
+
+## Design Patterns
+
+### Circuit Breaker Pattern
+
+Implemented in `SimpsonsPaginationManager` to prevent cascading failures:
+
+```javascript SimpsonsPaginationManager.js:12-18
+this.circuit = {
+    failures: 0,
+    maxFailures: 3,
+    state: 'CLOSED',
+    lastFailureTime: null,
+    resetTimeout: 10000 //10 secs
+};
+```
+
+**States:**
+- **CLOSED**: Normal operation, requests flow through
+- **OPEN**: After 3 failures, blocks requests for 10 seconds
+- **HALF_OPEN**: Testing if service recovered
+
+<Note>
+The circuit breaker prevents overwhelming a failing API and provides graceful degradation. After the timeout expires, it attempts a test request in HALF_OPEN state.
+</Note>
+
+### Observer Pattern
+
+Used in `ImageLazyLoader` via the Intersection Observer API:
+
+```javascript ImageLazyLoader.js:5-12
+this.observer = new IntersectionObserver(
+    this.onIntersection.bind(this),
+    {
+        root: null,
+        rootMargin: '50px',
+        threshold: 0.1
+    }
+);
+```
+
+**Benefits:**
+- Images load only when entering viewport
+- Reduces initial page load time
+- Automatically observes dynamically added images via MutationObserver
+
+### Retry Pattern with Exponential Backoff
+
+Implemented for transient network failures:
+
+```javascript SimpsonsPaginationManager.js:36-49
+async retry(fn, retries = 2, delay = 500) {
+    try {
+        return await fn();
+    } catch (error) {
+        if (retries <= 0) throw error;
+
+        if (error.name === 'AbortError' || error.message === 'Circuit breaker open') {
+            throw error;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return this.retry(fn, retries - 1, delay * 2);
+    }
+}
+```
+
+Retries up to 2 times with doubling delay (500ms → 1000ms → 2000ms).
+
+### State Management Pattern
+
+Centralized state in `SimpsonsPaginationManager`:
+
+```javascript SimpsonsPaginationManager.js:3-8
+this.state = {
+    currentPage: 1,
+    isLoading: false,
+    hasNextPage: true,
+    cache: new Map()
+};
+```
+
+### Factory Pattern
+
+DOM element creation in `SecureCharacterRenderer`:
+
+```javascript SecureCharacterRenderer.js:60-71
+createCharacterCard(character) {
+    const card = document.createElement('div');
+    card.className =
+        'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+
+    card.append(
+        this.createImage(character),
+        this.createInfo(character)
+    );
+
+    return card;
+}
+```
+
+Separate factory methods (`createImage`, `createInfo`) encapsulate element creation logic.
+
+## Data Flow
+
+The application follows a **unidirectional data flow**:
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant SA as SimpsonsApp
+    participant AC as ApiConsumer
+    participant PM as PaginationManager
+    participant R as Renderer
+    participant API as Simpsons API
+    
+    U->>SA: Click Next Button
+    SA->>AC: next()
+    AC->>PM: loadPage(page)
+    PM->>PM: Check cache
+    alt Cache hit
+        PM-->>AC: Return cached data
+    else Cache miss
+        PM->>API: Fetch characters
+        API-->>PM: JSON response
+        PM->>PM: Store in cache
+        PM-->>AC: Return data
+    end
+    AC->>R: renderCharacters(data)
+    R->>R: Create DOM elements
+    R-->>U: Display cards
+```
+
+### Key Data Flow Characteristics
+
+1. **Immutable State Updates**: State changes happen through dedicated methods
+2. **Async Operations**: All API calls use async/await pattern
+3. **Error Propagation**: Errors bubble up to UI layer for user feedback
+4. **Cache-First Strategy**: Reduces API calls and improves performance
+
+## Performance Optimizations
+
+<CardGroup cols={2}>
+  <Card title="Lazy Loading" icon="image">
+    Images load on-demand using IntersectionObserver with 50px root margin
+  </Card>
+  <Card title="Caching" icon="database">
+    5-minute TTL cache prevents redundant API calls
+  </Card>
+  <Card title="Debouncing" icon="clock">
+    100ms debounce on navigation prevents rapid-fire requests
+  </Card>
+  <Card title="Request Timeout" icon="stopwatch">
+    10-second timeout with AbortController prevents hanging requests
+  </Card>
+</CardGroup>
+
+### Code Example: Debouncing
+
+```javascript SimpsonsApp.js:23-29
+document.querySelectorAll('.next-page-api').forEach(btn => {
+    btn.addEventListener('click', () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => {
+            this.api.next();
+        }, 100);
+    });
+});
+```
+
+## Security Considerations
+
+<Note type="warning">
+The application implements several security measures to prevent common web vulnerabilities.
+</Note>
+
+### URL Sanitization
+
+Prevents path traversal attacks:
+
+```javascript SecureCharacterRenderer.js:119-132
+sanitizeImageUrl(character) {
+    if (!character.portrait_path) {
+        return 'https://via.placeholder.com/200x200/cccccc/666666?text=No+Image';
+    }
+
+    const path = String(character.portrait_path);
+
+    if (!path.startsWith('/') || path.includes('..') || path.includes('//')) {
+        console.warn('Invalid image path:', path);
+        return 'https://via.placeholder.com/200x200/cccccc/666666?text=Invalid+Image';
+    }
+
+    return `https://cdn.thesimpsonsapi.com/200${path}`;
+}
+```
+
+**Checks:**
+- Must start with `/`
+- No `..` directory traversal
+- No `//` double slashes
+
+### DOM Security
+
+- **No innerHTML injection**: Uses `textContent` and `createElement`
+- **Attribute-based data**: Uses `dataset` attributes for configuration
+- **CSP-friendly**: No inline scripts or eval
+
+## Technology Stack
+
+| Layer | Technology | Purpose |
+|-------|-----------|--------|
+| **Frontend** | Vanilla JavaScript ES6+ | Core application logic |
+| **3D Graphics** | Three.js v0.182.0 | GLTF model rendering |
+| **Styling** | Tailwind CSS | Utility-first styling |
+| **API** | The Simpsons API | Character data source |
+| **Module System** | ES6 Modules | Code organization |
+| **Loading** | CDN (jsDelivr) | Three.js external dependency |
+
+## External API Integration
+
+**Endpoint:** `https://thesimpsonsapi.com/api/characters?page={page}`
+
+**Response Structure:**
+```json
+{
+  "results": [
+    {
+      "name": "Homer Simpson",
+      "age": "39",
+      "occupation": "Nuclear Safety Inspector",
+      "gender": "Male",
+      "portrait_path": "/characters/homer.png"
+    }
+  ]
+}
+```
+
+<Note>
+The API uses pagination with page numbers. The application automatically disables navigation buttons when reaching boundaries.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Project Structure" icon="folder-tree" href="/architecture/project-structure">
+    Detailed directory organization and file purposes
+  </Card>
+  <Card title="Module System" icon="puzzle-piece" href="/architecture/module-system">
+    ES6 module dependencies and import graph
+  </Card>
+</CardGroup>

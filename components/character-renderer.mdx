@@ -1,0 +1,423 @@
+---
+title: SecureCharacterRenderer
+description: Renders character cards with XSS protection and handles loading, error, and empty states
+icon: shield-check
+---
+
+## Overview
+
+The `SecureCharacterRenderer` class is responsible for:
+- Rendering character cards with sanitized content
+- Managing UI states (loading, error, empty)
+- Validating and sanitizing image URLs to prevent path traversal attacks
+- Creating accessible HTML with proper alt text and semantic markup
+
+**Source:** `src/js/render/SecureCharacterRenderer.js`
+
+## Constructor
+
+```javascript
+constructor(container)
+```
+
+Creates a new renderer bound to a specific DOM container.
+
+<ParamField body="container" type="HTMLElement" required>
+  The DOM element where all content will be rendered
+</ParamField>
+
+## State Methods
+
+### showLoading()
+
+Displays a loading animation while data is being fetched.
+
+```javascript
+showLoading()
+```
+
+**Renders:**
+
+```html
+<div class="col-span-full text-center items-center text-center">
+  <img src="./img/ic_loading.gif" alt="Loading characters" />
+</div>
+```
+
+**Implementation:**
+
+```javascript
+showLoading() {
+    this.container.innerHTML = '';
+    
+    const wrapper = document.createElement('div');
+    wrapper.className = 'col-span-full text-center items-center text-center';
+    
+    const img = document.createElement('img');
+    img.src = './img/ic_loading.gif';
+    img.alt = 'Loading characters';
+    
+    wrapper.appendChild(img);
+    this.container.appendChild(wrapper);
+}
+```
+
+---
+
+### showError()
+
+Displays an error message with a retry button.
+
+```javascript
+showError(message, onRetry)
+```
+
+<ParamField body="message" type="string" required>
+  The error message to display to the user
+</ParamField>
+
+<ParamField body="onRetry" type="Function" required>
+  Callback function to execute when the retry button is clicked
+</ParamField>
+
+**Renders:**
+
+```html
+<div class="text-center col-span-full">
+  <p class="text-red-500 mb-2">Failed to load information</p>
+  <button class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition">
+    Retry
+  </button>
+</div>
+```
+
+**Example Usage:**
+
+```javascript
+renderer.showError(
+    'Failed to load information',
+    () => this.loadPage(currentPage)
+);
+```
+
+---
+
+### showEmpty()
+
+Displays a message when no characters are available.
+
+```javascript
+showEmpty()
+```
+
+**Renders:**
+
+```html
+<p>No more characters.</p>
+```
+
+## Rendering Methods
+
+### renderCharacters()
+
+Renders an array of character cards, replacing all existing content.
+
+```javascript
+renderCharacters(characters)
+```
+
+<ParamField body="characters" type="Array<Character>" required>
+  Array of character objects from the API
+</ParamField>
+
+**Character Object Shape:**
+
+```javascript
+{
+  name: string,
+  age: number | string,
+  occupation: string,
+  gender: string,
+  portrait_path: string  // e.g., "/characters/homer-simpson.png"
+}
+```
+
+**Implementation:**
+
+```javascript
+renderCharacters(characters) {
+    this.container.innerHTML = '';
+    
+    characters.forEach(character => {
+        const card = this.createCharacterCard(character);
+        this.container.appendChild(card);
+    });
+}
+```
+
+---
+
+### createCharacterCard()
+
+Creates a single character card element.
+
+```javascript
+createCharacterCard(character)
+```
+
+<ParamField body="character" type="Character" required>
+  Character object with name, age, occupation, gender, and portrait_path
+</ParamField>
+
+**Returns:** `HTMLDivElement`
+
+**Structure:**
+
+```html
+<div class="character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300">
+  <!-- Image wrapper -->
+  <!-- Info panel -->
+</div>
+```
+
+**Implementation:**
+
+```javascript
+createCharacterCard(character) {
+    const card = document.createElement('div');
+    card.className = 'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+    
+    card.append(
+        this.createImage(character),
+        this.createInfo(character)
+    );
+    
+    return card;
+}
+```
+
+---
+
+### createImage()
+
+Creates the image element with lazy loading and error handling.
+
+```javascript
+createImage(character)
+```
+
+<ParamField body="character" type="Character" required>
+  Character object (uses portrait_path and name)
+</ParamField>
+
+**Returns:** `HTMLDivElement`
+
+**Features:**
+- **Lazy loading:** Uses `data-src` attribute and `loading="lazy"`
+- **Image sanitization:** Calls `sanitizeImageUrl()` to validate paths
+- **Fallback:** Shows placeholder on error
+- **Accessibility:** Includes descriptive alt text
+
+**Implementation:**
+
+```javascript
+createImage(character) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'w-full h-48 overflow-hidden';
+    
+    const img = document.createElement('img');
+    img.className = 'w-full h-full object-contain';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    
+    img.dataset.src = this.sanitizeImageUrl(character);
+    img.alt = `Portrait of ${character.name || 'character'}`;
+    
+    img.onerror = () => {
+        img.src = 'https://via.placeholder.com/200x200/cccccc/666666?text=No+Image';
+    };
+    
+    wrapper.appendChild(img);
+    return wrapper;
+}
+```
+
+---
+
+### createInfo()
+
+Creates the character information panel with name, age, occupation, and gender.
+
+```javascript
+createInfo(character)
+```
+
+<ParamField body="character" type="Character" required>
+  Character object with display properties
+</ParamField>
+
+**Returns:** `HTMLDivElement`
+
+**Structure:**
+
+```html
+<div class="p-4">
+  <h3 class="text-lg font-semibold mb-2">Homer Simpson</h3>
+  <p class="text-gray-600 mb-1">Age: 39</p>
+  <p class="text-gray-600 mb-1">Occupation: Nuclear Safety Inspector</p>
+  <p class="text-gray-800 font-bold">Gender: Male</p>
+</div>
+```
+
+**Fallback Values:**
+- `name`: "No name"
+- `age`: "Unknown"
+- `occupation`: "Unknown"
+- `gender`: "N/A"
+
+## Security Methods
+
+### sanitizeImageUrl()
+
+Validates and constructs safe image URLs to prevent path traversal attacks.
+
+```javascript
+sanitizeImageUrl(character)
+```
+
+<ParamField body="character" type="Character" required>
+  Character object (uses portrait_path property)
+</ParamField>
+
+**Returns:** `string` - Sanitized CDN URL or placeholder
+
+**Security Checks:**
+
+<Steps>
+  <Step title="Check for missing path">
+    Returns placeholder if `portrait_path` is missing
+  </Step>
+  
+  <Step title="Validate path format">
+    - Must start with `/`
+    - Must not contain `..` (parent directory traversal)
+    - Must not contain `//` (protocol injection)
+  </Step>
+  
+  <Step title="Construct CDN URL">
+    Prepends `https://cdn.thesimpsonsapi.com/200` to valid paths
+  </Step>
+</Steps>
+
+**Implementation:**
+
+```javascript
+sanitizeImageUrl(character) {
+    if (!character.portrait_path) {
+        return 'https://via.placeholder.com/200x200/cccccc/666666?text=No+Image';
+    }
+    
+    const path = String(character.portrait_path);
+    
+    if (!path.startsWith('/') || path.includes('..') || path.includes('//')) {
+        console.warn('Invalid image path:', path);
+        return 'https://via.placeholder.com/200x200/cccccc/666666?text=Invalid+Image';
+    }
+    
+    return `https://cdn.thesimpsonsapi.com/200${path}`;
+}
+```
+
+**Example Transformations:**
+
+```javascript
+// Valid path
+"/characters/homer.png" → "https://cdn.thesimpsonsapi.com/200/characters/homer.png"
+
+// Invalid: parent directory traversal
+"/../etc/passwd" → "https://via.placeholder.com/...?text=Invalid+Image"
+
+// Invalid: protocol injection
+"//evil.com/malware.jpg" → "https://via.placeholder.com/...?text=Invalid+Image"
+
+// Missing path
+undefined → "https://via.placeholder.com/...?text=No+Image"
+```
+
+## Usage Example
+
+```javascript
+import { SecureCharacterRenderer } from './render/SecureCharacterRenderer.js';
+
+const container = document.getElementById('characters-container');
+const renderer = new SecureCharacterRenderer(container);
+
+// Show loading state
+renderer.showLoading();
+
+// Render characters
+const characters = [
+    {
+        name: "Homer Simpson",
+        age: 39,
+        occupation: "Nuclear Safety Inspector",
+        gender: "Male",
+        portrait_path: "/characters/homer-simpson.png"
+    }
+];
+
+renderer.renderCharacters(characters);
+
+// Handle errors
+renderer.showError('Failed to load', () => location.reload());
+
+// Show empty state
+renderer.showEmpty();
+```
+
+## Security Features
+
+<AccordionGroup>
+  <Accordion title="Path Traversal Prevention">
+    The `sanitizeImageUrl()` method prevents attackers from using `..` to access files outside the intended directory:
+    
+    ```javascript
+    // Attack attempt
+    portrait_path: "/../../../etc/passwd"
+    
+    // Result: Placeholder image, not server file
+    ```
+  </Accordion>
+  
+  <Accordion title="Protocol Injection Prevention">
+    Blocks attempts to inject external URLs via `//` protocol-relative syntax:
+    
+    ```javascript
+    // Attack attempt
+    portrait_path: "//attacker.com/malware.jpg"
+    
+    // Result: Placeholder image, not external resource
+    ```
+  </Accordion>
+  
+  <Accordion title="XSS Prevention">
+    Uses `textContent` instead of `innerHTML` for user-controlled data:
+    
+    ```javascript
+    name.textContent = character.name;  // Safe
+    // NOT: name.innerHTML = character.name;  // Dangerous
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Responsibilities
+
+- **Rendering:** Creates DOM elements for character cards
+- **Security:** Sanitizes image URLs and prevents XSS
+- **State Management:** Handles loading, error, and empty states
+- **Accessibility:** Provides semantic HTML and alt text
+- **Error Handling:** Displays user-friendly error messages with retry options
+
+<Card title="ImageLazyLoader" icon="hourglass" href="./lazy-loader">
+  Learn how images are lazy-loaded for optimal performance
+</Card>

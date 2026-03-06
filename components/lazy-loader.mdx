@@ -1,0 +1,357 @@
+---
+title: ImageLazyLoader
+description: Optimizes page performance by lazy loading images using IntersectionObserver
+icon: hourglass
+---
+
+## Overview
+
+The `ImageLazyLoader` class uses the modern **IntersectionObserver API** to lazy load images as they enter the viewport, improving:
+- Initial page load time
+- Bandwidth usage
+- Memory consumption
+- Overall performance
+
+**Source:** `src/js/utils/ImageLazyLoader.js`
+
+## Constructor
+
+```javascript
+constructor(container)
+```
+
+Creates a new lazy loader for a specific container element.
+
+<ParamField body="container" type="HTMLElement" required>
+  The container element to watch for images (typically the character grid)
+</ParamField>
+
+**Initialization:**
+
+<Steps>
+  <Step title="Create IntersectionObserver">
+    Configures observer with `rootMargin: '50px'` to preload images slightly before they enter viewport
+  </Step>
+  
+  <Step title="Observe existing images">
+    Calls `observeExistingImages()` to handle images already in the DOM
+  </Step>
+  
+  <Step title="Watch for new images">
+    Calls `observeNewImages()` to monitor DOM mutations and observe dynamically added images
+  </Step>
+</Steps>
+
+## IntersectionObserver Configuration
+
+```javascript
+this.observer = new IntersectionObserver(
+    this.onIntersection.bind(this),
+    {
+        root: null,           // Viewport
+        rootMargin: '50px',   // Load 50px before entering viewport
+        threshold: 0.1        // Trigger when 10% visible
+    }
+);
+```
+
+<ParamField body="root" type="Element | null" default="null">
+  The viewport to use (null = browser viewport)
+</ParamField>
+
+<ParamField body="rootMargin" type="string" default="'50px'">
+  Margin around viewport to trigger early loading
+</ParamField>
+
+<ParamField body="threshold" type="number" default="0.1">
+  Percentage of image that must be visible to trigger (0.1 = 10%)
+</ParamField>
+
+## Methods
+
+### onIntersection()
+
+Callback invoked when an observed image enters or exits the viewport.
+
+```javascript
+onIntersection(entries)
+```
+
+<ParamField body="entries" type="Array<IntersectionObserverEntry>" required>
+  Array of intersection entries from the observer
+</ParamField>
+
+**Workflow:**
+
+<Steps>
+  <Step title="Filter intersecting entries">
+    Only processes images that are intersecting (entering viewport)
+  </Step>
+  
+  <Step title="Load the image">
+    Moves `data-src` to `src` attribute to trigger browser load
+  </Step>
+  
+  <Step title="Clean up">
+    Removes `lazy` class and `data-src` attribute
+  </Step>
+  
+  <Step title="Stop observing">
+    Calls `unobserve()` since image is now loaded
+  </Step>
+</Steps>
+
+**Implementation:**
+
+```javascript
+onIntersection(entries) {
+    entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        
+        const img = entry.target;
+        const src = img.dataset.src;
+        
+        if (src) {
+            img.src = src;              // Trigger load
+            img.classList.remove('lazy');
+            delete img.dataset.src;
+        }
+        
+        this.observer.unobserve(img);   // Stop watching
+    });
+}
+```
+
+---
+
+### observeExistingImages()
+
+Finds and observes all images with `data-src` attributes already in the container.
+
+```javascript
+observeExistingImages()
+```
+
+**Implementation:**
+
+```javascript
+observeExistingImages() {
+    const images = this.container.querySelectorAll('img[data-src]');
+    images.forEach(img => this.observer.observe(img));
+}
+```
+
+**Called:** During constructor initialization
+
+---
+
+### observeNewImages()
+
+Sets up a MutationObserver to watch for dynamically added images.
+
+```javascript
+observeNewImages()
+```
+
+**Why needed:** When ApiConsumer renders new character cards, this ensures the new images are also lazy-loaded.
+
+**Implementation:**
+
+```javascript
+observeNewImages() {
+    const mutationObserver = new MutationObserver(mutations => {
+        mutations.forEach(mutation => {
+            mutation.addedNodes.forEach(node => {
+                if (node.nodeType !== 1) return;  // Only element nodes
+                
+                // Find images in the added node
+                const imgs = node.querySelectorAll
+                    ? node.querySelectorAll('img[data-src]')
+                    : [];
+                
+                imgs.forEach(img => this.observer.observe(img));
+            });
+        });
+    });
+    
+    mutationObserver.observe(this.container, {
+        childList: true,   // Watch for added/removed children
+        subtree: true      // Watch all descendants
+    });
+}
+```
+
+**Called:** During constructor initialization
+
+## How It Works
+
+### Image Preparation
+
+The `SecureCharacterRenderer` prepares images for lazy loading:
+
+```javascript
+const img = document.createElement('img');
+img.className = 'w-full h-full object-contain';
+img.loading = 'lazy';           // Native lazy loading fallback
+img.decoding = 'async';         // Async decoding for performance
+img.dataset.src = imageUrl;     // Store URL in data attribute
+img.alt = "Portrait of Homer Simpson";
+```
+
+### Loading Process
+
+<Steps>
+  <Step title="Image rendered with data-src">
+    Image element is added to DOM with `data-src` attribute (no actual image loaded yet)
+  </Step>
+  
+  <Step title="IntersectionObserver detects image">
+    When scrolling brings image within 50px of viewport, observer triggers
+  </Step>
+  
+  <Step title="Load triggered">
+    `img.src = img.dataset.src` triggers browser to fetch and display the image
+  </Step>
+  
+  <Step title="Observer stops watching">
+    Image is unobserved to free resources
+  </Step>
+</Steps>
+
+### Viewport Detection
+
+```
+┌────────────────────────────────────┐
+│                                    │
+│        Viewport (visible)          │
+│                                    │
+├────────────────────────────────────┤ ← Top edge
+│       50px rootMargin              │ ← Images here start loading
+├────────────────────────────────────┤
+│                                    │
+│     Below viewport (not loaded)    │
+│                                    │
+└────────────────────────────────────┘
+```
+
+## Usage Example
+
+```javascript
+import { ImageLazyLoader } from './utils/ImageLazyLoader.js';
+
+const container = document.getElementById('characters-container');
+const lazyLoader = new ImageLazyLoader(container);
+
+// Now any images with data-src will be automatically lazy-loaded
+// when they enter the viewport (including dynamically added ones)
+
+// Example: Render a lazy-loaded image
+const img = document.createElement('img');
+img.dataset.src = 'https://example.com/image.jpg';
+img.alt = 'Description';
+container.appendChild(img);
+
+// The ImageLazyLoader will automatically:
+// 1. Detect the new image (via MutationObserver)
+// 2. Start observing it
+// 3. Load it when it enters the viewport
+```
+
+## Browser Support
+
+<AccordionGroup>
+  <Accordion title="IntersectionObserver">
+    **Supported in:**
+    - Chrome 51+
+    - Firefox 55+
+    - Safari 12.1+
+    - Edge 15+
+    
+    **Fallback:** Images with `loading="lazy"` will use native browser lazy loading on unsupported browsers
+  </Accordion>
+  
+  <Accordion title="MutationObserver">
+    **Supported in:**
+    - All modern browsers
+    - IE 11+
+    
+    Excellent browser support for watching DOM changes
+  </Accordion>
+</AccordionGroup>
+
+## Performance Benefits
+
+<CardGroup cols={2}>
+  <Card title="Reduced Initial Load" icon="gauge-high">
+    Only loads images above the fold, speeding up initial page render
+  </Card>
+  
+  <Card title="Bandwidth Savings" icon="cloud-arrow-down">
+    Users who don't scroll don't download images they never see
+  </Card>
+  
+  <Card title="Memory Efficiency" icon="microchip">
+    Fewer images loaded = less memory used by browser
+  </Card>
+  
+  <Card title="Preloading" icon="forward">
+    50px `rootMargin` ensures images load smoothly before entering viewport
+  </Card>
+</CardGroup>
+
+## Best Practices
+
+### 1. Always Set Alt Text
+
+```javascript
+img.alt = `Portrait of ${character.name}`;
+```
+
+Improves accessibility and SEO even before image loads.
+
+### 2. Use Native Lazy Loading as Fallback
+
+```javascript
+img.loading = 'lazy';
+```
+
+Provides fallback for browsers without IntersectionObserver.
+
+### 3. Async Decoding
+
+```javascript
+img.decoding = 'async';
+```
+
+Prevents image decoding from blocking the main thread.
+
+### 4. Specify Image Dimensions
+
+```javascript
+img.className = 'w-full h-48';  // Fixed height prevents layout shift
+```
+
+Prevents layout shift when images load.
+
+## Responsibilities
+
+- **Performance Optimization:** Defers image loading until needed
+- **Automatic Detection:** Observes both existing and dynamically added images
+- **Resource Management:** Stops observing images once loaded
+- **Progressive Enhancement:** Works alongside native `loading="lazy"`
+
+## Integration Points
+
+- **SecureCharacterRenderer:** Creates images with `data-src` attributes
+- **ApiConsumer:** Initializes ImageLazyLoader with the container
+- **Character Cards:** All card images benefit from lazy loading
+
+<CardGroup cols={2}>
+  <Card title="SecureCharacterRenderer" icon="shield-check" href="./character-renderer">
+    See how images are prepared for lazy loading
+  </Card>
+  
+  <Card title="ApiConsumer" icon="plug" href="./api-consumer">
+    Learn how ImageLazyLoader is initialized
+  </Card>
+</CardGroup>

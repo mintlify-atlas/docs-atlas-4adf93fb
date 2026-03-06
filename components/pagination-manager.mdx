@@ -1,0 +1,485 @@
+---
+title: SimpsonsPaginationManager
+description: Manages API requests with caching, retry logic, and circuit breaker pattern
+icon: arrows-rotate
+---
+
+## Overview
+
+The `SimpsonsPaginationManager` class handles all API interactions with The Simpsons API, implementing:
+- **Response caching** with TTL expiration
+- **Retry logic** with exponential backoff
+- **Circuit breaker pattern** to prevent cascading failures
+- **Request timeouts** to avoid hanging requests
+- **Offline detection** for better error handling
+
+**Source:** `src/js/api/SimpsonsPaginationManager.js`
+
+## Constructor
+
+```javascript
+constructor()
+```
+
+Initializes the manager with default state and circuit breaker configuration.
+
+**State Structure:**
+
+```javascript
+this.state = {
+    currentPage: 1,           // Current page number
+    isLoading: false,         // Loading flag
+    hasNextPage: true,        // Whether more pages exist
+    cache: new Map()          // Response cache
+};
+```
+
+**Configuration:**
+
+<ParamField body="cacheTTL" type="number" default="300000">
+  Cache time-to-live in milliseconds (5 minutes)
+</ParamField>
+
+**Circuit Breaker State:**
+
+```javascript
+this.circuit = {
+    failures: 0,              // Consecutive failure count
+    maxFailures: 3,           // Failures before opening
+    state: 'CLOSED',          // CLOSED | OPEN | HALF_OPEN
+    lastFailureTime: null,    // Timestamp of last failure
+    resetTimeout: 10000       // Time before retry (10 seconds)
+};
+```
+
+## Public Methods
+
+### loadPage()
+
+Loads a specific page of characters, using cache if available.
+
+```javascript
+async loadPage(page)
+```
+
+<ParamField body="page" type="number" required>
+  The page number to load (1-indexed)
+</ParamField>
+
+**Returns:** `Promise<Object | null>` - API response or `null` if already loading
+
+**Response Shape:**
+
+```javascript
+{
+    results: Array<Character>,  // Array of character objects
+    hasNext: boolean            // Whether next page exists
+}
+```
+
+**Workflow:**
+
+<Steps>
+  <Step title="Check if loading">
+    Returns `null` if `isLoading` is `true`
+  </Step>
+  
+  <Step title="Check cache">
+    If cached and not expired, returns cached data immediately
+  </Step>
+  
+  <Step title="Fetch from API">
+    Calls `fetchPage()` to retrieve data from API
+  </Step>
+  
+  <Step title="Update state">
+    Sets `currentPage` and `hasNextPage` based on results
+  </Step>
+  
+  <Step title="Cache response">
+    Stores response in cache with timestamp
+  </Step>
+  
+  <Step title="Cleanup">
+    Removes expired cache entries
+  </Step>
+</Steps>
+
+**Example:**
+
+```javascript
+const manager = new SimpsonsPaginationManager();
+const data = await manager.loadPage(1);
+
+if (data) {
+    console.log(`Loaded ${data.results.length} characters`);
+    console.log(`Has next page: ${data.hasNext}`);
+}
+```
+
+---
+
+### nextPage()
+
+Calculates the next page number.
+
+```javascript
+nextPage()
+```
+
+**Returns:** `number` - Next page number or current page if at end
+
+**Implementation:**
+
+```javascript
+nextPage() {
+    if (!this.state.hasNextPage) return this.state.currentPage;
+    return this.state.currentPage + 1;
+}
+```
+
+---
+
+### prevPage()
+
+Calculates the previous page number.
+
+```javascript
+prevPage()
+```
+
+**Returns:** `number` - Previous page number (minimum 1)
+
+**Implementation:**
+
+```javascript
+prevPage() {
+    return Math.max(1, this.state.currentPage - 1);
+}
+```
+
+## Internal Methods
+
+### fetchPage()
+
+Fetches a page from the API with retry logic, timeouts, and circuit breaker.
+
+```javascript
+async fetchPage(page)
+```
+
+<ParamField body="page" type="number" required>
+  The page number to fetch
+</ParamField>
+
+**Returns:** `Promise<Object>` - API response
+
+**Throws:** 
+- `Error('OFFLINE')` - When offline
+- `Error('Circuit breaker open')` - When circuit is open
+- `Error('HTTP {status}')` - On HTTP errors
+- `Error('Invalid API response')` - When response format is invalid
+
+**Features:**
+
+<AccordionGroup>
+  <Accordion title="Offline Detection">
+    Checks `navigator.onLine` before making requests:
+    
+    ```javascript
+    if (!navigator.onLine) {
+        throw new Error('OFFLINE');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Circuit Breaker Check">
+    Prevents requests when circuit is open:
+    
+    ```javascript
+    if (!this.canMakeRequest()) {
+        throw new Error('Circuit breaker open');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Request Timeout">
+    Aborts requests after 10 seconds:
+    
+    ```javascript
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    ```
+  </Accordion>
+  
+  <Accordion title="Response Validation">
+    Validates API response structure:
+    
+    ```javascript
+    if (!Array.isArray(json.results)) {
+        throw new Error('Invalid API response');
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+### canMakeRequest()
+
+Checks if requests are allowed based on circuit breaker state.
+
+```javascript
+canMakeRequest()
+```
+
+**Returns:** `boolean`
+
+**Logic:**
+
+```javascript
+if (this.circuit.state === 'OPEN') {
+    const now = Date.now();
+    
+    // Try to transition to HALF_OPEN after timeout
+    if (now - this.circuit.lastFailureTime > this.circuit.resetTimeout) {
+        this.circuit.state = 'HALF_OPEN';
+        return true;
+    }
+    
+    return false;  // Still open
+}
+
+return true;  // CLOSED or HALF_OPEN
+```
+
+**Circuit States:**
+
+- **CLOSED:** Normal operation, all requests allowed
+- **OPEN:** Too many failures, requests blocked
+- **HALF_OPEN:** Testing if service recovered
+
+---
+
+### retry()
+
+Retries a function with exponential backoff.
+
+```javascript
+async retry(fn, retries = 2, delay = 500)
+```
+
+<ParamField body="fn" type="Function" required>
+  Async function to retry
+</ParamField>
+
+<ParamField body="retries" type="number" default="2">
+  Number of retry attempts
+</ParamField>
+
+<ParamField body="delay" type="number" default="500">
+  Initial delay in milliseconds (doubles each retry)
+</ParamField>
+
+**Returns:** `Promise<any>` - Result of successful function call
+
+**Throws:** Last error if all retries fail
+
+**Behavior:**
+
+- **Exponential backoff:** Delay doubles after each retry (500ms → 1000ms → 2000ms)
+- **Immediate failures:** `AbortError` and `Circuit breaker open` errors are NOT retried
+- **Max retries:** 2 retries (3 total attempts)
+
+**Example:**
+
+```javascript
+const data = await this.retry(async () => {
+    const res = await fetch(url);
+    return res.json();
+});
+```
+
+---
+
+### cleanupCache()
+
+Removes expired entries from the cache.
+
+```javascript
+cleanupCache()
+```
+
+**Implementation:**
+
+```javascript
+cleanupCache() {
+    const now = Date.now();
+    
+    for (const [key, value] of this.state.cache.entries()) {
+        if (now - value.timestamp > this.cacheTTL) {
+            this.state.cache.delete(key);
+        }
+    }
+}
+```
+
+**Called:** After each `loadPage()` call
+
+## Circuit Breaker Pattern
+
+The circuit breaker prevents cascading failures by stopping requests to a failing service.
+
+### State Transitions
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: 3 consecutive failures
+    OPEN --> HALF_OPEN: After 10 seconds
+    HALF_OPEN --> CLOSED: Success
+    HALF_OPEN --> OPEN: Failure
+```
+
+### Implementation Details
+
+**On Success:**
+
+```javascript
+if (this.circuit.state === 'HALF_OPEN') {
+    console.log('Circuit breaker recovered');
+}
+this.circuit.failures = 0;
+this.circuit.state = 'CLOSED';
+```
+
+**On Failure:**
+
+```javascript
+if (this.circuit.state === 'HALF_OPEN') {
+    this.circuit.state = 'OPEN';
+    this.circuit.lastFailureTime = Date.now();
+    console.log('Circuit breaker reopened after failed test');
+} else {
+    this.circuit.failures++;
+    
+    if (this.circuit.failures >= this.circuit.maxFailures) {
+        this.circuit.state = 'OPEN';
+        this.circuit.lastFailureTime = Date.now();
+        console.log('Circuit breaker opened');
+    }
+}
+```
+
+## Caching Strategy
+
+### Cache Key Format
+
+```javascript
+const cacheKey = `page-${page}`;
+```
+
+### Cache Entry Structure
+
+```javascript
+{
+    data: {
+        results: Array<Character>,
+        hasNext: boolean
+    },
+    timestamp: number  // Date.now()
+}
+```
+
+### Cache Validation
+
+```javascript
+if (this.state.cache.has(cacheKey)) {
+    const cached = this.state.cache.get(cacheKey);
+    
+    // Check if not expired
+    if (Date.now() - cached.timestamp < this.cacheTTL) {
+        return cached.data;  // Use cached data
+    }
+}
+```
+
+## Usage Example
+
+```javascript
+import { SimpsonsPaginationManager } from './api/SimpsonsPaginationManager.js';
+
+const manager = new SimpsonsPaginationManager();
+
+// Load page 1
+const page1 = await manager.loadPage(1);
+console.log(page1.results);  // Character array
+
+// Navigate
+if (manager.state.hasNextPage) {
+    const nextPageNum = manager.nextPage();
+    const page2 = await manager.loadPage(nextPageNum);
+}
+
+// Go back
+const prevPageNum = manager.prevPage();
+const page1Again = await manager.loadPage(prevPageNum);  // Returns cached data
+
+// Check state
+console.log(manager.state.currentPage);  // 1
+console.log(manager.circuit.state);      // "CLOSED"
+```
+
+## API Endpoint
+
+```
+https://thesimpsonsapi.com/api/characters?page={page}
+```
+
+**Response Format:**
+
+```json
+{
+  "results": [
+    {
+      "name": "Homer Simpson",
+      "age": 39,
+      "occupation": "Nuclear Safety Inspector",
+      "gender": "Male",
+      "portrait_path": "/characters/homer-simpson.png"
+    }
+  ]
+}
+```
+
+## Error Handling
+
+<CardGroup cols={2}>
+  <Card title="Network Errors" icon="wifi-slash">
+    Detects offline state and throws `OFFLINE` error
+  </Card>
+  
+  <Card title="Timeouts" icon="clock">
+    Aborts requests after 10 seconds using AbortController
+  </Card>
+  
+  <Card title="HTTP Errors" icon="triangle-exclamation">
+    Throws `HTTP {status}` errors for non-200 responses
+  </Card>
+  
+  <Card title="Circuit Breaker" icon="power-off">
+    Stops requests after 3 consecutive failures for 10 seconds
+  </Card>
+</CardGroup>
+
+## Responsibilities
+
+- **API Communication:** Fetches character data from The Simpsons API
+- **Caching:** Reduces API calls by caching responses for 5 minutes
+- **Resilience:** Implements retry logic and circuit breaker pattern
+- **State Management:** Tracks current page and pagination state
+- **Performance:** Prevents redundant requests and handles timeouts
+
+<Card title="ApiConsumer" icon="plug" href="./api-consumer">
+  See how PaginationManager is used by ApiConsumer
+</Card>

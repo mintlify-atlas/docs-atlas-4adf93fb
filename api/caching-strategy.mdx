@@ -1,0 +1,389 @@
+---
+title: "Caching Strategy"
+description: "In-memory caching with TTL-based expiration and automatic cleanup to reduce API calls"
+---
+
+## Overview
+
+The application implements an in-memory cache using JavaScript's native `Map` to store API responses with timestamp-based expiration. This reduces redundant API calls when users navigate between previously visited pages.
+
+## Cache Configuration
+
+### Cache Structure
+
+```javascript
+this.state = {
+  currentPage: 1,
+  isLoading: false,
+  hasNextPage: true,
+  cache: new Map()
+};
+```
+
+See: `SimpsonsPaginationManager.js:3-8`
+
+<Info>
+  The cache is a `Map` instance, providing O(1) lookup performance for cached pages.
+</Info>
+
+### Time-To-Live (TTL)
+
+```javascript
+this.cacheTTL = 5 * 60 * 1000; // 5 minutes
+```
+
+See: `SimpsonsPaginationManager.js:10`
+
+<Warning>
+  Despite the comment saying "5 secs", the actual TTL is **5 minutes** (300,000 milliseconds).
+</Warning>
+
+| Setting | Value | Purpose |
+|---------|-------|----------|
+| TTL Duration | 5 minutes | Balance freshness vs. performance |
+| Storage Type | In-memory Map | Fast access, automatic cleanup on page reload |
+| Key Format | `page-${pageNumber}` | Simple, predictable cache keys |
+
+## Cache Lookup
+
+### Cache Hit Flow
+
+<Steps>
+  <Step title="Generate Cache Key">
+    ```javascript
+    const cacheKey = `page-${page}`;
+    ```
+    See: `SimpsonsPaginationManager.js:54`
+  </Step>
+  
+  <Step title="Check Cache Existence">
+    ```javascript
+    if (this.state.cache.has(cacheKey)) {
+      const cached = this.state.cache.get(cacheKey);
+      // ...
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:56-57`
+  </Step>
+  
+  <Step title="Validate TTL">
+    ```javascript
+    if (Date.now() - cached.timestamp < this.cacheTTL) {
+      this.state.currentPage = page;
+      this.state.hasNextPage = cached.data.hasNext;
+      return cached.data;
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:58-62`
+    
+    If timestamp is fresh, return cached data immediately
+  </Step>
+  
+  <Step title="Cache Miss">
+    If cache doesn't exist or TTL expired, fetch from API
+  </Step>
+</Steps>
+
+### Cache Entry Structure
+
+```javascript
+{
+  data: {
+    results: [...],      // Character array from API
+    hasNext: boolean     // Pagination state
+  },
+  timestamp: number      // Date.now() when cached
+}
+```
+
+See: `SimpsonsPaginationManager.js:73-79`
+
+## Cache Storage
+
+### Storing API Response
+
+After successful API fetch:
+
+```javascript
+this.state.cache.set(cacheKey, {
+  data: {
+    ...data,
+    hasNext: this.state.hasNextPage
+  },
+  timestamp: Date.now()
+});
+```
+
+See: `SimpsonsPaginationManager.js:73-79`
+
+<Info>
+  The cache stores both the API response and pagination metadata (`hasNext`) to restore navigation state.
+</Info>
+
+### Data Stored Per Entry
+
+| Field | Source | Purpose |
+|-------|--------|----------|
+| `results` | API response | Character data array |
+| `hasNext` | Derived from `results.length` | Enable/disable next button |
+| `timestamp` | `Date.now()` | Calculate expiration |
+
+## Cache Cleanup
+
+### Automatic Cleanup
+
+After every successful fetch, expired entries are removed:
+
+```javascript
+this.cleanupCache();
+```
+
+See: `SimpsonsPaginationManager.js:81`
+
+### Cleanup Implementation
+
+```javascript
+cleanupCache() {
+  const now = Date.now();
+  
+  for (const [key, value] of this.state.cache.entries()) {
+    if (now - value.timestamp > this.cacheTTL) {
+      this.state.cache.delete(key);
+    }
+  }
+}
+```
+
+See: `SimpsonsPaginationManager.js:152-160`
+
+<Steps>
+  <Step title="Iterate Cache Entries">
+    Loop through all cached pages
+  </Step>
+  
+  <Step title="Check Expiration">
+    Compare `now - timestamp` against `cacheTTL`
+  </Step>
+  
+  <Step title="Delete Expired">
+    Remove entries older than 5 minutes
+  </Step>
+</Steps>
+
+<Info>
+  Cleanup is triggered on every successful page load, not on a timer. This keeps memory usage minimal.
+</Info>
+
+## Cache Benefits
+
+### Reduced API Calls
+
+<Accordion title="Example: User Navigation Pattern">
+  **Without Cache:**
+  - User goes to page 2 → API call
+  - User goes to page 3 → API call
+  - User goes back to page 2 → API call again
+  - **Total: 3 API calls**
+  
+  **With Cache:**
+  - User goes to page 2 → API call (cached for 5 min)
+  - User goes to page 3 → API call (cached for 5 min)
+  - User goes back to page 2 → Served from cache
+  - **Total: 2 API calls**
+</Accordion>
+
+### Improved User Experience
+
+<CardGroup cols={2}>
+  <Card title="Instant Navigation" icon="bolt">
+    Cached pages load immediately with no network delay
+  </Card>
+  <Card title="Reduced Errors" icon="shield">
+    Fewer API calls = lower chance of rate limiting or timeouts
+  </Card>
+  <Card title="Lower Bandwidth" icon="signal">
+    Less data transfer for frequently accessed pages
+  </Card>
+  <Card title="Circuit Breaker Protection" icon="heart">
+    Cached responses don't count toward failure thresholds
+  </Card>
+</CardGroup>
+
+## Cache Invalidation
+
+### Automatic Invalidation
+
+The cache does NOT invalidate on specific events. Instead, it relies on TTL expiration:
+
+<Warning>
+  There is no manual cache invalidation mechanism. Changes to API data may not appear for up to 5 minutes.
+</Warning>
+
+**Cache persists:**
+- Across page navigations (forward/backward)
+- During loading states
+- Through error states
+
+**Cache is cleared:**
+- After 5 minutes of inactivity
+- On page refresh (in-memory storage)
+- When user closes the tab
+
+### Manual Refresh Workaround
+
+<Info>
+  Users can force fresh data by refreshing the entire page (reloading the JavaScript).
+</Info>
+
+## Performance Characteristics
+
+### Time Complexity
+
+| Operation | Complexity | Reason |
+|-----------|-----------|--------|
+| Cache lookup | O(1) | `Map.has()` and `Map.get()` |
+| Cache storage | O(1) | `Map.set()` |
+| Cleanup | O(n) | Iterate all entries |
+| TTL check | O(1) | Simple timestamp comparison |
+
+### Space Complexity
+
+Worst-case memory usage:
+
+```
+Memory = (entries × entry_size)
+```
+
+If user visits 10 pages:
+- 10 cache entries
+- ~50KB per page (varies with character count)
+- **~500KB total memory**
+
+Cleanup prevents unbounded growth.
+
+## Cache vs. Circuit Breaker
+
+<Accordion title="How do cache and circuit breaker work together?">
+  <Steps>
+    <Step title="Cache Check First">
+      If page is cached and fresh, return immediately
+      - No API call
+      - No circuit breaker check
+      - Instant response
+    </Step>
+    
+    <Step title="Cache Miss">
+      If page not cached or expired:
+      - Check circuit breaker state
+      - If OPEN, fail fast
+      - If CLOSED/HALF_OPEN, make API call
+    </Step>
+    
+    <Step title="API Success">
+      - Reset circuit breaker failures
+      - Store response in cache
+      - Return data
+    </Step>
+    
+    <Step title="API Failure">
+      - Increment circuit breaker failures
+      - Don't cache the error
+      - Return error to user
+    </Step>
+  </Steps>
+  
+  **Key insight:** Cache reduces load on circuit breaker by preventing unnecessary API calls.
+</Accordion>
+
+## Cache Limitations
+
+<Warning>
+  The current implementation has some limitations:
+</Warning>
+
+1. **No Persistence**: Cache clears on page reload
+2. **No Size Limit**: Could grow large if user visits many pages
+3. **Fixed TTL**: Cannot be configured without code change
+4. **No Versioning**: Cannot detect API data changes
+5. **In-Memory Only**: Not shared across tabs
+
+### Potential Improvements
+
+<CardGroup cols={2}>
+  <Card title="LocalStorage" icon="floppy-disk">
+    Persist cache across page reloads
+  </Card>
+  <Card title="Size Limits" icon="scale-balanced">
+    LRU eviction when cache exceeds threshold
+  </Card>
+  <Card title="ETag Support" icon="fingerprint">
+    Conditional requests to detect changes
+  </Card>
+  <Card title="Configurable TTL" icon="sliders">
+    Different TTL for different data types
+  </Card>
+</CardGroup>
+
+## Implementation Example
+
+Complete cache flow in `loadPage()`:
+
+```javascript
+async loadPage(page) {
+  if (this.state.isLoading) return null;
+  
+  const cacheKey = `page-${page}`;
+  
+  // Try cache first
+  if (this.state.cache.has(cacheKey)) {
+    const cached = this.state.cache.get(cacheKey);
+    if (Date.now() - cached.timestamp < this.cacheTTL) {
+      this.state.currentPage = page;
+      this.state.hasNextPage = cached.data.hasNext;
+      return cached.data;
+    }
+  }
+  
+  // Cache miss - fetch from API
+  this.state.isLoading = true;
+  
+  try {
+    const data = await this.fetchPage(page);
+    
+    this.state.currentPage = page;
+    this.state.hasNextPage = data.results.length > 0;
+    
+    // Store in cache
+    this.state.cache.set(cacheKey, {
+      data: {
+        ...data,
+        hasNext: this.state.hasNextPage
+      },
+      timestamp: Date.now()
+    });
+    
+    // Cleanup expired entries
+    this.cleanupCache();
+    return data;
+    
+  } finally {
+    this.state.isLoading = false;
+  }
+}
+```
+
+See: `SimpsonsPaginationManager.js:51-87`
+
+## Related Topics
+
+<CardGroup cols={3}>
+  <Card title="The Simpsons API" icon="plug" href="/api/simpsons-api">
+    API endpoints that are cached
+  </Card>
+  <Card title="Circuit Breaker" icon="shield" href="/api/circuit-breaker">
+    Protects API when cache misses
+  </Card>
+  <Card title="Error Handling" icon="triangle-exclamation" href="/api/error-handling">
+    What happens when cache can't help
+  </Card>
+</CardGroup>

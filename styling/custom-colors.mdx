@@ -1,0 +1,165 @@
+---
+title: Custom Colors
+description: Custom color theme for The Simpsons Character Cards project featuring Lavender and Amarillo
+---
+
+## Overview
+
+The project extends Tailwind's default color palette with two custom colors inspired by The Simpsons aesthetic: **Lavender** and **Amarillo** (Spanish for yellow).
+
+## Color Definitions
+
+Custom colors are defined in the `tailwind.config.js` theme extension:
+
+```javascript tailwind.config.js
+theme: {
+  extend: {
+    colors: {
+      Lavender: "#DCE4F9",
+      Amarillo: "\t#f8db27"
+    }
+  },
+}
+```
+
+### Color Palette
+
+<div style={{display: 'flex', gap: '1rem', marginTop: '1rem', marginBottom: '1rem'}}>
+  <div style={{flex: 1}}>
+    <div style={{background: '#DCE4F9', height: '100px', borderRadius: '8px', border: '1px solid #ccc'}}></div>
+    <p style={{marginTop: '0.5rem', fontWeight: 'bold'}}>Lavender</p>
+    <code>#DCE4F9</code>
+  </div>
+  <div style={{flex: 1}}>
+    <div style={{background: '#f8db27', height: '100px', borderRadius: '8px', border: '1px solid #ccc'}}></div>
+    <p style={{marginTop: '0.5rem', fontWeight: 'bold'}}>Amarillo</p>
+    <code>#f8db27</code>
+  </div>
+</div>
+
+**Lavender** (`#DCE4F9`): A soft, light blue-lavender shade used for backgrounds and accents
+
+**Amarillo** (`#f8db27`): A bright, vibrant yellow reminiscent of the iconic Simpsons color scheme
+
+## Usage in HTML
+
+Custom colors are available as standard Tailwind utilities once defined in the config:
+
+### Background Colors
+
+Use `bg-{ColorName}` for background colors:
+
+```html index.html
+<!-- Header with Lavender background -->
+<header class="bg-Lavender w-full h-auto shadow-md">
+  <nav class="flex flex-col md:flex-row items-center gap-4 p-4">
+    <button class="nav-btn" data-target="home">Home</button>
+  </nav>
+</header>
+
+<!-- Amarillo button background -->
+<button class="p-2 m-2 bg-Amarillo rounded-lg">Previous</button>
+
+<!-- Lavender button background -->
+<button class="p-2 m-2 bg-Lavender rounded-lg">Next</button>
+```
+
+### Text Colors
+
+Use `text-{ColorName}` for text colors:
+
+```html
+<p class="text-Lavender">Lavender text</p>
+<h2 class="text-Amarillo font-bold">Amarillo heading</h2>
+```
+
+### Border Colors
+
+Use `border-{ColorName}` for borders:
+
+```html
+<div class="border-2 border-Lavender rounded-lg p-4">
+  Content with Lavender border
+</div>
+```
+
+<Tip>
+Custom colors work with all Tailwind color utilities including hover states, focus states, and opacity modifiers.
+</Tip>
+
+## Practical Examples
+
+### Navigation Bar
+
+The main header uses Lavender as the primary background:
+
+```html index.html:22
+<header class="main-header top-0 left-0 bg-Lavender w-full h-auto bg-blue-50 shadow-md z-10 text-slate-200">
+    <nav class="main-nav flex flex-col md:flex-row md:justify-evenly items-center justify-evenly gap-4 p-4">
+        <a href="#home"><img class="logo-link mx-auto mb-4 w-28 h-28" src="img/ic_donut.png" alt="logo perfumeria elixir"></a>
+        <button class="nav-btn" data-target="home">Home</button>
+        <button class="nav-btn" data-target="characters-section">Characters</button>
+    </nav>
+</header>
+```
+
+### Pagination Buttons
+
+Amarillo and Lavender are used for Previous/Next pagination buttons:
+
+```html index.html:51-53
+<div class="flex flex-row justify-center items-center m-4">
+    <button class="previous-page-api p-2 m-2 bg-Amarillo rounded-lg">Previous</button>
+    <button class="next-page-api p-2 m-2 bg-Lavender rounded-lg">Next</button>
+</div>
+```
+
+This creates visual contrast and helps users distinguish between forward and backward navigation.
+
+## Color Hover States
+
+Custom colors can be combined with hover utilities:
+
+```html
+<button class="bg-Amarillo hover:bg-yellow-500 transition-colors">
+  Hover me
+</button>
+
+<button class="bg-Lavender hover:bg-blue-200 transition-colors">
+  Hover me too
+</button>
+```
+
+## Opacity Modifiers
+
+Tailwind's opacity syntax works with custom colors:
+
+```html
+<div class="bg-Lavender/50">50% opacity Lavender background</div>
+<div class="bg-Amarillo/75">75% opacity Amarillo background</div>
+```
+
+<Note>
+When extending Tailwind's color palette, capitalize custom color names to distinguish them from Tailwind's built-in colors.
+</Note>
+
+## Design Guidelines
+
+### When to Use Lavender
+
+- Header and navigation backgrounds
+- Secondary action buttons
+- Subtle section backgrounds
+- Accent borders and dividers
+
+### When to Use Amarillo
+
+- Primary action buttons
+- Call-to-action elements
+- Highlighting important information
+- Brand-related accents
+
+## Related Resources
+
+- [Tailwind Setup](/styling/tailwind-setup) - Complete Tailwind configuration guide
+- [Responsive Design](/styling/responsive-design) - Using custom colors at different breakpoints

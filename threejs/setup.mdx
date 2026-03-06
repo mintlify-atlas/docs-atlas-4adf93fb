@@ -1,0 +1,96 @@
+---
+title: 'ThreeJS Setup'
+description: 'Installing and initializing ThreeJS for 3D Homer Simpson model'
+---
+
+# ThreeJS Setup
+
+This guide covers installing ThreeJS via CDN and setting up the initial imports and canvas configuration.
+
+## Installation via CDN
+
+ThreeJS is installed using an import map in the HTML file, allowing ES6 module imports without a build step.
+
+### Import Map Configuration
+
+Add this import map to your `index.html` `<head>` section:
+
+```html index.html
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/"
+    }
+  }
+</script>
+```
+
+<Note>
+  The import map uses ThreeJS version **0.182.0** from jsDelivr CDN. The `three/addons/` path enables importing additional modules like OrbitControls and GLTFLoader.
+</Note>
+
+## Module Imports
+
+Import ThreeJS and required addons in your JavaScript module:
+
+```javascript 3d_homer_main.js
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+```
+
+### Required Addons
+
+<Steps>
+  <Step title="OrbitControls">
+    Provides camera controls for rotating, zooming, and panning the 3D scene
+  </Step>
+  
+  <Step title="GLTFLoader">
+    Loads 3D models in GLTF/GLB format (used for Homer Simpson model)
+  </Step>
+</Steps>
+
+## Canvas Initialization
+
+### HTML Canvas Element
+
+The 3D scene renders into a canvas element inside a container:
+
+```html index.html
+<div id="three-container" class="w-full md:w-1/2 h-[400px] md:h-[500px] bg-transparent">
+  <canvas id="three-canvas" class="w-full h-full"></canvas>
+</div>
+```
+
+### JavaScript References
+
+Get references to the DOM elements:
+
+```javascript 3d_homer_main.js
+const canvas = document.getElementById("three-canvas");
+const container = document.getElementById("three-container");
+```
+
+<Note>
+  The container element is used for responsive resizing, while the canvas is where ThreeJS renders the 3D content.
+</Note>
+
+## Module Script Loading
+
+Load the ThreeJS script as an ES6 module:
+
+```html index.html
+<script type="module" src="./js/three/3d_homer_main.js"></script>
+```
+
+<Note type="warning">
+  The `type="module"` attribute is required to use ES6 imports. This script should be loaded **after** the import map declaration.
+</Note>
+
+## Next Steps
+
+With ThreeJS installed and imported, you can now:
+- Configure the scene, camera, and renderer (see [Scene Configuration](/threejs/scene-configuration))
+- Load the Homer Simpson GLTF model (see [Homer Model](/threejs/homer-model))

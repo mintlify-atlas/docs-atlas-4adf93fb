@@ -1,0 +1,463 @@
+---
+title: "Circuit Breaker Pattern"
+description: "Automatic service protection that prevents cascading failures with a three-state circuit breaker"
+---
+
+## Overview
+
+The application implements a **circuit breaker pattern** to protect against cascading failures when the API is unavailable. This prevents the system from making repeated calls to a failing service, allowing it time to recover.
+
+<Info>
+  The circuit breaker tracks failures and automatically blocks requests when a threshold is exceeded.
+</Info>
+
+## Circuit Breaker Configuration
+
+```javascript
+this.circuit = {
+  failures: 0,
+  maxFailures: 3,
+  state: 'CLOSED',
+  lastFailureTime: null,
+  resetTimeout: 10000 // 10 seconds
+};
+```
+
+See: `SimpsonsPaginationManager.js:12-18`
+
+### Configuration Parameters
+
+| Parameter | Value | Description |
+|-----------|-------|-------------|
+| `failures` | 0 (initial) | Current consecutive failure count |
+| `maxFailures` | 3 | Threshold to open circuit |
+| `state` | 'CLOSED' (initial) | Current circuit state |
+| `lastFailureTime` | null (initial) | Timestamp of last failure |
+| `resetTimeout` | 10,000ms | Time before attempting recovery |
+
+## Circuit States
+
+The circuit breaker operates as a state machine with three states:
+
+<Steps>
+  <Step title="CLOSED (Normal Operation)">
+    **Default state** - All requests are allowed
+    
+    - Requests flow normally to the API
+    - Failures increment counter
+    - When `failures >= maxFailures`, transition to OPEN
+    
+    ```javascript
+    this.circuit.state = 'CLOSED'
+    ```
+  </Step>
+  
+  <Step title="OPEN (Failure State)">
+    **Protective state** - All requests are blocked
+    
+    - No API calls allowed
+    - Returns error immediately: `'Circuit breaker open'`
+    - After `resetTimeout` (10s), transition to HALF_OPEN
+    
+    ```javascript
+    if (this.circuit.state === 'OPEN') {
+      const now = Date.now();
+      if (now - this.circuit.lastFailureTime > this.circuit.resetTimeout) {
+        this.circuit.state = 'HALF_OPEN';
+      }
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:22-28`
+  </Step>
+  
+  <Step title="HALF_OPEN (Testing State)">
+    **Recovery state** - Single test request allowed
+    
+    - One request permitted to test service health
+    - **If success**: Reset to CLOSED, clear failure counter
+    - **If failure**: Return to OPEN, restart timeout
+    
+    ```javascript
+    if (this.circuit.state === 'HALF_OPEN') {
+      console.log('Circuit breaker recovered');
+    }
+    this.circuit.failures = 0;
+    this.circuit.state = 'CLOSED';
+    ```
+    See: `SimpsonsPaginationManager.js:122-126`
+  </Step>
+</Steps>
+
+## State Machine Diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: 3 failures
+    OPEN --> HALF_OPEN: 10s timeout
+    HALF_OPEN --> CLOSED: Success
+    HALF_OPEN --> OPEN: Failure
+    CLOSED --> CLOSED: Success (reset counter)
+```
+
+## Request Gating
+
+### canMakeRequest()
+
+Before every API call, the circuit breaker checks if the request should proceed:
+
+```javascript
+canMakeRequest() {
+  if (this.circuit.state === 'OPEN') {
+    const now = Date.now();
+    
+    if (now - this.circuit.lastFailureTime > this.circuit.resetTimeout) {
+      this.circuit.state = 'HALF_OPEN';
+      return true;
+    }
+    
+    return false;
+  }
+  
+  return true;
+}
+```
+
+See: `SimpsonsPaginationManager.js:21-34`
+
+<Steps>
+  <Step title="Check Current State">
+    If state is CLOSED or HALF_OPEN → Allow request
+  </Step>
+  
+  <Step title="If OPEN">
+    Check if `resetTimeout` has elapsed
+  </Step>
+  
+  <Step title="Timeout Elapsed">
+    Transition to HALF_OPEN → Allow test request
+  </Step>
+  
+  <Step title="Timeout Not Elapsed">
+    Block request → Return false
+  </Step>
+</Steps>
+
+### Request Blocking
+
+```javascript
+if (!this.canMakeRequest()) {
+  throw new Error('Circuit breaker open');
+}
+```
+
+See: `SimpsonsPaginationManager.js:95-97`
+
+<Warning>
+  Circuit breaker errors are NOT retried. The error immediately propagates to the UI.
+</Warning>
+
+## Failure Tracking
+
+### Recording Failures
+
+When an API request fails:
+
+```javascript
+catch (error) {
+  if (this.circuit.state === 'HALF_OPEN') {
+    // Test failed - reopen circuit
+    this.circuit.state = 'OPEN';
+    this.circuit.lastFailureTime = Date.now();
+    console.log('Circuit breaker reopened after failed test');
+  } else {
+    // Normal failure in CLOSED state
+    this.circuit.failures++;
+    
+    if (this.circuit.failures >= this.circuit.maxFailures) {
+      this.circuit.state = 'OPEN';
+      this.circuit.lastFailureTime = Date.now();
+      console.log('Circuit breaker opened');
+    }
+  }
+  
+  throw error;
+}
+```
+
+See: `SimpsonsPaginationManager.js:130-145`
+
+### Failure Scenarios
+
+<Accordion title="CLOSED State Failure">
+  When circuit is CLOSED and request fails:
+  
+  1. Increment `failures` counter
+  2. If `failures >= 3`, transition to OPEN
+  3. Record `lastFailureTime`
+  4. Log: `"Circuit breaker opened"`
+  
+  **Example:**
+  - Request 1 fails → `failures = 1`
+  - Request 2 fails → `failures = 2`
+  - Request 3 fails → `failures = 3` → **OPEN**
+</Accordion>
+
+<Accordion title="HALF_OPEN State Failure">
+  When circuit is HALF_OPEN and test request fails:
+  
+  1. Immediately transition to OPEN
+  2. Update `lastFailureTime`
+  3. Do NOT increment counter (already at threshold)
+  4. Log: `"Circuit breaker reopened after failed test"`
+  
+  **Service gets another chance after next 10s timeout**
+</Accordion>
+
+## Success Handling
+
+### Resetting the Circuit
+
+When an API request succeeds:
+
+```javascript
+if (this.circuit.state === 'HALF_OPEN') {
+  console.log('Circuit breaker recovered');
+}
+this.circuit.failures = 0;
+this.circuit.state = 'CLOSED';
+```
+
+See: `SimpsonsPaginationManager.js:122-126`
+
+<Info>
+  A single success resets the failure counter and closes the circuit, regardless of previous state.
+</Info>
+
+### Recovery Logging
+
+<Accordion title="Console Messages">
+  **Circuit opened:**
+  ```
+  Circuit breaker opened
+  ```
+  
+  **Circuit recovered from HALF_OPEN:**
+  ```
+  Circuit breaker recovered
+  ```
+  
+  **Circuit reopened after failed test:**
+  ```
+  Circuit breaker reopened after failed test
+  ```
+</Accordion>
+
+## Timeline Example
+
+Here's a complete failure and recovery cycle:
+
+<Steps>
+  <Step title="t=0s: Initial State">
+    - State: CLOSED
+    - Failures: 0
+  </Step>
+  
+  <Step title="t=1s: First Failure">
+    - State: CLOSED
+    - Failures: 1
+    - Action: Retry with exponential backoff
+  </Step>
+  
+  <Step title="t=3s: Second Failure">
+    - State: CLOSED
+    - Failures: 2
+    - Action: Continue accepting requests
+  </Step>
+  
+  <Step title="t=5s: Third Failure">
+    - State: **OPEN** (threshold reached)
+    - Failures: 3
+    - lastFailureTime: 5000ms
+    - Action: Block all requests
+  </Step>
+  
+  <Step title="t=6s-14s: Blocked Period">
+    - All requests fail immediately
+    - Error: "Circuit breaker open"
+    - No API calls made
+  </Step>
+  
+  <Step title="t=15s: Timeout Elapsed">
+    - State: **HALF_OPEN** (automatic transition)
+    - Action: Allow one test request
+  </Step>
+  
+  <Step title="t=16s: Test Request Succeeds">
+    - State: **CLOSED** (recovered)
+    - Failures: 0 (reset)
+    - Action: Resume normal operation
+  </Step>
+</Steps>
+
+## Integration with Retry Logic
+
+<Warning>
+  Circuit breaker errors bypass the retry mechanism to fail fast.
+</Warning>
+
+```javascript
+async retry(fn, retries = 2, delay = 500) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (retries <= 0) throw error;
+    
+    // Don't retry circuit breaker errors
+    if (error.name === 'AbortError' || error.message === 'Circuit breaker open') {
+      throw error;
+    }
+    
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return this.retry(fn, retries - 1, delay * 2);
+  }
+}
+```
+
+See: `SimpsonsPaginationManager.js:36-49`
+
+### Why Skip Retries?
+
+Retrying circuit breaker errors would:
+1. Defeat the purpose of the circuit breaker
+2. Add unnecessary delay (1.5s of retries)
+3. Not change the outcome (circuit is still open)
+
+Instead, fail fast and let the user know immediately.
+
+## Benefits
+
+<CardGroup cols={2}>
+  <Card title="Prevent Cascading Failures" icon="shield-halved">
+    Stop overwhelming an already failing service
+  </Card>
+  <Card title="Fast Failure" icon="bolt">
+    Immediate error response when circuit is open
+  </Card>
+  <Card title="Automatic Recovery" icon="rotate">
+    Self-healing after timeout period
+  </Card>
+  <Card title="Graceful Degradation" icon="heart">
+    System remains responsive even when API is down
+  </Card>
+</CardGroup>
+
+## Best Practices
+
+### Threshold Selection
+
+<Info>
+  **maxFailures = 3** is a balanced choice:
+  - Tolerates transient errors
+  - Responds quickly to sustained failures
+  - Allows retry logic to work first
+</Info>
+
+**Trade-offs:**
+- Lower threshold (1-2): More aggressive protection, less tolerance
+- Higher threshold (5+): More API load during failures, slower protection
+
+### Timeout Duration
+
+<Info>
+  **resetTimeout = 10 seconds** gives the service time to recover without waiting too long.
+</Info>
+
+**Trade-offs:**
+- Shorter timeout (5s): Faster recovery attempts, more testing load
+- Longer timeout (30s+): Better for major outages, slower user recovery
+
+### Monitoring
+
+Console logs provide insight into circuit behavior:
+
+```javascript
+console.log('Circuit breaker opened');
+console.log('Circuit breaker recovered');
+console.log('Circuit breaker reopened after failed test');
+```
+
+In production, these should be replaced with proper monitoring/alerting.
+
+## Limitations
+
+<Warning>
+  Current implementation limitations:
+</Warning>
+
+1. **No Partial Failures**: Circuit opens for ALL failures (could distinguish error types)
+2. **Fixed Thresholds**: Cannot be configured dynamically
+3. **No Persistence**: State resets on page reload
+4. **Single Service**: Only protects one API endpoint
+5. **No Metrics**: Doesn't track failure rates or patterns
+
+### Potential Improvements
+
+<CardGroup cols={2}>
+  <Card title="Error Classification" icon="filter">
+    Only count 5xx errors, ignore 4xx
+  </Card>
+  <Card title="Sliding Window" icon="window">
+    Track failures over time period, not just consecutively
+  </Card>
+  <Card title="Exponential Backoff" icon="chart-line">
+    Increase timeout with repeated failures
+  </Card>
+  <Card title="Metrics Dashboard" icon="chart-simple">
+    Track open/close frequency and duration
+  </Card>
+</CardGroup>
+
+## Testing the Circuit Breaker
+
+### Manual Testing Steps
+
+<Steps>
+  <Step title="Simulate API Failures">
+    Disconnect network or use browser DevTools to block the API domain
+  </Step>
+  
+  <Step title="Trigger 3 Failures">
+    Click pagination buttons to make 3 failed requests
+  </Step>
+  
+  <Step title="Observe Open State">
+    Check console for "Circuit breaker opened" message. Subsequent requests should fail immediately.
+  </Step>
+  
+  <Step title="Wait 10 Seconds">
+    Circuit automatically transitions to HALF_OPEN
+  </Step>
+  
+  <Step title="Restore Network">
+    Reconnect to allow next request to succeed
+  </Step>
+  
+  <Step title="Verify Recovery">
+    Check console for "Circuit breaker recovered" message
+  </Step>
+</Steps>
+
+## Related Topics
+
+<CardGroup cols={3}>
+  <Card title="Error Handling" icon="triangle-exclamation" href="/api/error-handling">
+    How circuit breaker integrates with retry logic
+  </Card>
+  <Card title="The Simpsons API" icon="plug" href="/api/simpsons-api">
+    The API being protected
+  </Card>
+  <Card title="Caching Strategy" icon="database" href="/api/caching-strategy">
+    Reduces load on circuit breaker
+  </Card>
+</CardGroup>

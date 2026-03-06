@@ -1,0 +1,610 @@
+---
+title: 'Demo & Usage Guide'
+description: 'Learn how to use and explore The Simpsons Character Cards application'
+icon: 'play'
+---
+
+<Card title="Live Demo" icon="globe" href="https://thesimpsonscharactercards.netlify.app/" horizontal>
+  Experience the full application at thesimpsonscharactercards.netlify.app
+</Card>
+
+## Getting Started
+
+The Simpsons Character Cards is a fully functional web application that requires no installation. Simply visit the live demo to start exploring!
+
+### Application Structure
+
+```
+The Simpsons Character Cards
+├── Home Section (Hero with 3D Homer)
+└── Characters Section (Paginated Character Cards)
+```
+
+---
+
+## Navigation
+
+### Main Navigation
+
+The application features a clean navigation header with two main sections:
+
+```html
+<nav class="main-nav flex flex-col md:flex-row md:justify-evenly items-center">
+  <button class="nav-btn" data-target="home">Home</button>
+  <button class="nav-btn" data-target="characters-section">Characters</button>
+</nav>
+```
+
+<Steps>
+  <Step title="Open the Application">
+    Navigate to [thesimpsonscharactercards.netlify.app](https://thesimpsonscharactercards.netlify.app/)
+  </Step>
+  
+  <Step title="Explore the Home Section">
+    View the hero section with the animated 3D Homer Simpson model
+  </Step>
+  
+  <Step title="Browse Characters">
+    Click "Characters" in the navigation or scroll down to view the character cards
+  </Step>
+  
+  <Step title="Navigate Pages">
+    Use the "Previous" and "Next" buttons to browse through different pages of characters
+  </Step>
+</Steps>
+
+---
+
+## Home Section
+
+### Hero Banner
+
+The home section features a full-screen hero with The Simpsons branding:
+
+```html
+<section id="home" class="hero flex flex-col md:flex-row h-screen
+  bg-[url('./img/bg_simpsons.jpg')] bg-cover bg-center">
+  <div>
+    <h1 class="text-6xl md:text-8xl">The Simpsons</h1>
+    <h2 class="text-4xl md:text-5xl">Character Cards</h2>
+    <p class="text-xl md:text-3xl">Cards of the characters from The Simpsons</p>
+  </div>
+  <div id="three-container" class="w-full md:w-1/2 h-[400px] md:h-[500px]">
+    <canvas id="three-canvas"></canvas>
+  </div>
+</section>
+```
+
+### 3D Homer Interaction
+
+The 3D Homer Simpson model is fully interactive:
+
+<CardGroup cols={2}>
+  <Card title="Auto-Rotation" icon="rotate">
+    Homer automatically rotates at 5 degrees per second
+  </Card>
+  
+  <Card title="Mouse Drag" icon="hand">
+    Click and drag to manually rotate the model
+  </Card>
+  
+  <Card title="Touch Support" icon="mobile">
+    Touch and drag on mobile devices to interact
+  </Card>
+  
+  <Card title="Responsive Canvas" icon="expand">
+    Canvas automatically adjusts to screen size
+  </Card>
+</CardGroup>
+
+<Note>
+  The 3D model uses OrbitControls with zoom and pan disabled for a consistent viewing experience.
+</Note>
+
+---
+
+## Character Cards Section
+
+### Viewing Characters
+
+The characters section displays a responsive grid of character cards:
+
+```html
+<section id="characters-section">
+  <h2 class="section-title text-3xl md:text-4xl">From TV to Cards</h2>
+  
+  <div class="flex flex-row justify-center items-center m-4">
+    <button class="previous-page-api p-2 m-2 bg-Amarillo rounded-lg">Previous</button>
+    <button class="next-page-api p-2 m-2 bg-Lavender rounded-lg">Next</button>
+  </div>
+  
+  <div id="characters-container" 
+    class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+    <!-- Character cards appear here -->
+  </div>
+</section>
+```
+
+### Card Information
+
+Each character card displays:
+
+<CardGroup cols={2}>
+  <Card title="Portrait Image" icon="image">
+    High-quality character portrait from The Simpsons API
+  </Card>
+  
+  <Card title="Character Name" icon="user">
+    Full name of the character
+  </Card>
+  
+  <Card title="Age" icon="calendar">
+    Character's age (when available)
+  </Card>
+  
+  <Card title="Occupation" icon="briefcase">
+    What the character does for a living
+  </Card>
+</CardGroup>
+
+### Card Rendering Example
+
+Here's how each card is created:
+
+```javascript
+createCharacterCard(character) {
+  const card = document.createElement('div');
+  card.className = 'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+
+  // Image section
+  const imgWrapper = document.createElement('div');
+  imgWrapper.className = 'w-full h-48 overflow-hidden';
+  
+  const img = document.createElement('img');
+  img.className = 'w-full h-full object-contain';
+  img.loading = 'lazy';
+  img.dataset.src = this.sanitizeImageUrl(character);
+  img.alt = `Portrait of ${character.name || 'character'}`;
+  
+  imgWrapper.appendChild(img);
+  
+  // Info section
+  const info = document.createElement('div');
+  info.className = 'p-4';
+  
+  const name = document.createElement('h3');
+  name.className = 'text-lg font-semibold mb-2';
+  name.textContent = character.name || 'No name';
+  
+  const age = document.createElement('p');
+  age.textContent = `Age: ${character.age || 'Unknown'}`;
+  
+  const occupation = document.createElement('p');
+  occupation.textContent = `Occupation: ${character.occupation || 'Unknown'}`;
+  
+  info.append(name, age, occupation);
+  card.append(imgWrapper, info);
+  
+  return card;
+}
+```
+
+---
+
+## Pagination
+
+### How Pagination Works
+
+The application uses intelligent pagination with caching:
+
+```javascript
+class SimpsonsPaginationManager {
+  constructor() {
+    this.state = {
+      currentPage: 1,
+      isLoading: false,
+      hasNextPage: true,
+      cache: new Map()
+    };
+    this.cacheTTL = 5 * 60 * 1000; // 5 minutes
+  }
+}
+```
+
+### Navigation Buttons
+
+<Steps>
+  <Step title="Next Button">
+    Click "Next" to load the next page of characters. The button automatically disables when no more pages are available.
+  </Step>
+  
+  <Step title="Previous Button">
+    Click "Previous" to go back to the previous page. The button disables on the first page.
+  </Step>
+  
+  <Step title="Smart State">
+    Button states update dynamically based on current page and data availability.
+  </Step>
+</Steps>
+
+### Button State Logic
+
+```javascript
+updateNavigationButtons(hasResults) {
+  const { currentPage, hasNextPage } = this.pagination.state;
+  
+  // Disable Previous on first page
+  this.toggleButtonState(this.prevBtn, currentPage <= 1);
+  
+  // Disable Next when no more pages
+  const disableNext = !hasResults || hasNextPage === false;
+  this.toggleButtonState(this.nextBtn, disableNext);
+}
+
+toggleButtonState(buttons, disabled) {
+  buttons.forEach(button => {
+    button.disabled = disabled;
+    button.classList.toggle('opacity-50', disabled);
+    button.classList.toggle('cursor-not-allowed', disabled);
+  });
+}
+```
+
+<Tip>
+  Pages are cached for 5 minutes, so revisiting a page loads instantly without making new API calls.
+</Tip>
+
+---
+
+## Application Flow
+
+### Initialization
+
+The application initializes when the DOM is ready:
+
+```javascript
+import { SimpsonsApp } from './api/SimpsonsApp.js';
+
+document.addEventListener('DOMContentLoaded', () => {
+  new SimpsonsApp();
+});
+```
+
+### SimpsonsApp Class
+
+The main application controller:
+
+```javascript
+export class SimpsonsApp {
+  constructor() {
+    this.api = null;
+    this.init();
+  }
+
+  init() {
+    const container = document.getElementById('characters-container');
+    const nextBtn = document.querySelectorAll('.next-page-api');
+    const prevBtn = document.querySelectorAll('.previous-page-api');
+    
+    this.api = new ApiConsumer(container, nextBtn, prevBtn);
+    this.setupNavigation();
+    this.api.loadInitial();
+  }
+
+  setupNavigation() {
+    let debounce;
+    
+    document.querySelectorAll('.next-page-api').forEach(btn => {
+      btn.addEventListener('click', () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => this.api.next(), 100);
+      });
+    });
+  }
+}
+```
+
+---
+
+## Loading States
+
+The application provides clear feedback during different states:
+
+### Loading Indicator
+
+```javascript
+showLoading() {
+  this.container.innerHTML = '';
+  const wrapper = document.createElement('div');
+  const img = document.createElement('img');
+  img.src = './img/ic_loading.gif';
+  img.alt = 'Loading characters';
+  wrapper.appendChild(img);
+  this.container.appendChild(wrapper);
+}
+```
+
+<CardGroup cols={3}>
+  <Card title="Loading" icon="spinner">
+    Animated GIF displayed while fetching data
+  </Card>
+  
+  <Card title="Error" icon="exclamation-triangle">
+    Error message with retry button if request fails
+  </Card>
+  
+  <Card title="Empty" icon="inbox">
+    "No more characters" message when no data available
+  </Card>
+</CardGroup>
+
+### Error Handling
+
+```javascript
+showError(message, onRetry) {
+  this.container.innerHTML = '';
+  
+  const p = document.createElement('p');
+  p.className = 'text-red-500 mb-2';
+  p.textContent = message;
+  
+  const button = document.createElement('button');
+  button.className = 'px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600';
+  button.textContent = 'Retry';
+  button.addEventListener('click', onRetry);
+  
+  wrapper.append(p, button);
+  this.container.appendChild(wrapper);
+}
+```
+
+---
+
+## Performance Features
+
+### Lazy Loading Images
+
+Images load only when needed:
+
+```javascript
+const img = document.createElement('img');
+img.loading = 'lazy';
+img.decoding = 'async';
+img.dataset.src = this.sanitizeImageUrl(character);
+```
+
+### Debounced Button Clicks
+
+Prevents multiple rapid clicks:
+
+```javascript
+let debounce;
+
+button.addEventListener('click', () => {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => {
+    this.api.next();
+  }, 100);
+});
+```
+
+### Request Timeout
+
+API requests timeout after 10 seconds:
+
+```javascript
+const controller = new AbortController();
+const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+const res = await fetch(url, { signal: controller.signal });
+```
+
+### Retry with Exponential Backoff
+
+```javascript
+async retry(fn, retries = 2, delay = 500) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (retries <= 0) throw error;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    return this.retry(fn, retries - 1, delay * 2); // Double delay
+  }
+}
+```
+
+<Note>
+  The retry mechanism attempts failed requests up to 3 times with increasing delays (500ms, 1000ms, 2000ms).
+</Note>
+
+---
+
+## Responsive Behavior
+
+### Mobile Experience
+
+<Steps>
+  <Step title="Touch Navigation">
+    Navigation buttons are touch-friendly with proper sizing
+  </Step>
+  
+  <Step title="Single Column">
+    Character cards stack in a single column on mobile devices
+  </Step>
+  
+  <Step title="3D Interaction">
+    Homer model supports touch gestures for rotation
+  </Step>
+  
+  <Step title="Optimized Canvas">
+    3D canvas adjusts height for mobile viewports
+  </Step>
+</Steps>
+
+### Tablet Experience
+
+- 2-3 columns for character cards
+- Side-by-side layout for hero section
+- Larger text sizing for better readability
+
+### Desktop Experience
+
+- 4 columns for character cards
+- Full hero section with 3D model beside text
+- Maximum text sizes for impact
+
+### Responsive Canvas
+
+```javascript
+function resizeRenderer() {
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+}
+
+let resizeTimeout;
+
+function handleResize() {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    resizeRenderer();
+  }, 100);
+}
+
+window.addEventListener("resize", handleResize);
+```
+
+---
+
+## Code Architecture
+
+### Module Structure
+
+The application uses ES6 modules:
+
+```
+src/js/
+├── main.js                    # Entry point
+├── api/
+│   ├── SimpsonsApp.js        # Main application controller
+│   ├── api_consumer.js       # API consumption logic
+│   └── SimpsonsPaginationManager.js  # Pagination & caching
+├── render/
+│   └── SecureCharacterRenderer.js    # Card rendering
+├── utils/
+│   ├── ImageLazyLoader.js    # Lazy loading implementation
+│   └── scroll_buttons.js     # Scroll behavior
+└── three/
+    └── 3d_homer_main.js      # ThreeJS setup
+```
+
+### Class Hierarchy
+
+```
+SimpsonsApp (Main Controller)
+└── ApiConsumer
+    ├── SecureCharacterRenderer (Card Creation)
+    ├── SimpsonsPaginationManager (Data Fetching)
+    └── ImageLazyLoader (Image Loading)
+```
+
+---
+
+## API Integration
+
+### Endpoint
+
+```
+https://thesimpsonsapi.com/api/characters?page={page}
+```
+
+### Response Format
+
+```json
+{
+  "results": [
+    {
+      "name": "Homer Simpson",
+      "age": 39,
+      "occupation": "Safety Inspector",
+      "gender": "Male",
+      "portrait_path": "/characters/homer-simpson.png"
+    }
+  ]
+}
+```
+
+### Image CDN
+
+```
+https://cdn.thesimpsonsapi.com/200{portrait_path}
+```
+
+<Tip>
+  The application automatically prepends the CDN URL and sanitizes paths for security.
+</Tip>
+
+---
+
+## Tips for Best Experience
+
+<CardGroup cols={2}>
+  <Card title="Modern Browser" icon="browser">
+    Use a modern browser (Chrome, Firefox, Safari, Edge) for best performance
+  </Card>
+  
+  <Card title="Stable Connection" icon="wifi">
+    Ensure stable internet connection for smooth API calls
+  </Card>
+  
+  <Card title="Enable JavaScript" icon="code">
+    JavaScript must be enabled for the application to function
+  </Card>
+  
+  <Card title="Hardware Acceleration" icon="rocket">
+    Enable hardware acceleration for optimal 3D rendering
+  </Card>
+</CardGroup>
+
+---
+
+## Troubleshooting
+
+### Cards Not Loading
+
+<Steps>
+  <Step title="Check Connection">
+    Verify your internet connection is active
+  </Step>
+  
+  <Step title="Retry Button">
+    Click the "Retry" button if an error appears
+  </Step>
+  
+  <Step title="Refresh Page">
+    Hard refresh the page (Ctrl+Shift+R or Cmd+Shift+R)
+  </Step>
+  
+  <Step title="Clear Cache">
+    Clear browser cache if issues persist
+  </Step>
+</Steps>
+
+### 3D Model Not Appearing
+
+- Ensure WebGL is supported and enabled in your browser
+- Check that hardware acceleration is enabled
+- Try a different browser if issues continue
+
+### Slow Performance
+
+- Close unnecessary browser tabs
+- Disable browser extensions temporarily
+- Check system resources (CPU/memory usage)
+
+<Note>
+  The application includes automatic circuit breaker protection that temporarily blocks requests if the API fails repeatedly.
+</Note>

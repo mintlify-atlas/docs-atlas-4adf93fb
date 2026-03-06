@@ -1,0 +1,124 @@
+---
+title: SimpsonsApp
+description: Main application class that initializes and coordinates the character card viewer
+icon: play
+---
+
+## Overview
+
+The `SimpsonsApp` class is the entry point for the Simpsons Character Cards application. It initializes the core API consumer, sets up navigation event handlers, and manages the debounced pagination controls.
+
+**Source:** `src/js/api/SimpsonsApp.js`
+
+## Constructor
+
+```javascript
+constructor()
+```
+
+Creates a new SimpsonsApp instance and automatically calls `init()` to bootstrap the application.
+
+<ParamField body="api" type="ApiConsumer">
+  Instance of ApiConsumer that handles data fetching and rendering (initialized in `init()`)
+</ParamField>
+
+## Methods
+
+### init()
+
+Initializes the application by setting up DOM references, creating the ApiConsumer, and loading the initial page of characters.
+
+```javascript
+init()
+```
+
+**Workflow:**
+
+<Steps>
+  <Step title="Get DOM references">
+    Queries for the `#characters-container` element and all navigation buttons (`.next-page-api` and `.previous-page-api`)
+  </Step>
+  
+  <Step title="Create ApiConsumer">
+    Instantiates a new `ApiConsumer` with the container and button references
+  </Step>
+  
+  <Step title="Setup navigation handlers">
+    Calls `setupNavigation()` to attach click event listeners
+  </Step>
+  
+  <Step title="Load initial data">
+    Calls `api.loadInitial()` to fetch and render the first page
+  </Step>
+</Steps>
+
+**Called from:** Constructor
+
+---
+
+### setupNavigation()
+
+Attaches debounced click event handlers to all next and previous navigation buttons.
+
+```javascript
+setupNavigation()
+```
+
+**Features:**
+- **Debouncing:** 100ms delay to prevent rapid-fire clicks
+- **Multiple buttons:** Supports multiple `.next-page-api` and `.previous-page-api` elements
+- **Delegates to ApiConsumer:** Calls `this.api.next()` or `this.api.previous()`
+
+**Implementation Details:**
+
+```javascript
+let debounce;
+
+document.querySelectorAll('.next-page-api').forEach(btn => {
+    btn.addEventListener('click', () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => {
+            this.api.next();
+        }, 100);
+    });
+});
+```
+
+## Usage Example
+
+```javascript
+import { SimpsonsApp } from './api/SimpsonsApp.js';
+
+// Initialize the application
+const app = new SimpsonsApp();
+
+// The app automatically:
+// 1. Creates an ApiConsumer
+// 2. Sets up navigation button handlers
+// 3. Loads the first page of characters
+```
+
+## Responsibilities
+
+- **Application Bootstrap:** Entry point that coordinates initialization
+- **DOM Setup:** Queries and passes DOM references to ApiConsumer
+- **Navigation Handling:** Manages click events with debouncing
+- **Lifecycle Management:** Ensures components are initialized in the correct order
+
+## Dependencies
+
+- **ApiConsumer:** Handles all data fetching and rendering logic
+- **DOM Elements:** Requires `#characters-container`, `.next-page-api`, and `.previous-page-api` elements
+
+## Architecture Notes
+
+The `SimpsonsApp` class follows a simple coordinator pattern:
+
+1. It does **not** handle data fetching or rendering directly
+2. It delegates to `ApiConsumer` for all business logic
+3. Its primary role is initialization and event binding
+4. Debouncing prevents UI thrashing from rapid clicks
+
+<Card title="Next: ApiConsumer" icon="code" href="./api-consumer">
+  Learn how ApiConsumer orchestrates data fetching, rendering, and state management
+</Card>

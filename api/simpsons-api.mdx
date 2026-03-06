@@ -1,0 +1,264 @@
+---
+title: "The Simpsons API"
+description: "Integration with thesimpsonsapi.com for character data retrieval and pagination"
+---
+
+## Overview
+
+The application integrates with [The Simpsons API](https://thesimpsonsapi.com) to fetch character data with pagination support. The `SimpsonsPaginationManager` class handles all API communication with built-in resilience patterns.
+
+## API Endpoint
+
+<Info>
+  The API uses a single endpoint with page-based pagination:
+  ```
+  https://thesimpsonsapi.com/api/characters?page={page}
+  ```
+</Info>
+
+### Base URL
+```javascript
+https://thesimpsonsapi.com/api/characters
+```
+
+### Query Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `page` | number | Yes | Page number for pagination (starts at 1) |
+
+## Request Flow
+
+<Steps>
+  <Step title="Check Connection Status">
+    Verify `navigator.onLine` before making requests
+    ```javascript
+    if (!navigator.onLine) {
+      throw new Error('OFFLINE');
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:91-93`
+  </Step>
+
+  <Step title="Circuit Breaker Check">
+    Ensure circuit breaker allows the request
+    ```javascript
+    if (!this.canMakeRequest()) {
+      throw new Error('Circuit breaker open');
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:95-97`
+  </Step>
+
+  <Step title="Fetch with Timeout">
+    Execute request with 10-second timeout
+    ```javascript
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    
+    const res = await fetch(
+      `https://thesimpsonsapi.com/api/characters?page=${page}`,
+      { signal: controller.signal }
+    );
+    ```
+    See: `SimpsonsPaginationManager.js:99-107`
+  </Step>
+
+  <Step title="Validate Response">
+    Check HTTP status and response structure
+    ```javascript
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    
+    const json = await res.json();
+    
+    if (!Array.isArray(json.results)) {
+      throw new Error('Invalid API response');
+    }
+    ```
+    See: `SimpsonsPaginationManager.js:109-117`
+  </Step>
+</Steps>
+
+## Response Structure
+
+### Success Response
+
+```json
+{
+  "results": [
+    {
+      "name": "Homer Simpson",
+      "age": "39",
+      "occupation": "Nuclear Safety Inspector",
+      "gender": "Male",
+      "portrait_path": "/200/homer.jpg"
+    },
+    {
+      "name": "Marge Simpson",
+      "age": "36",
+      "occupation": "Homemaker",
+      "gender": "Female",
+      "portrait_path": "/200/marge.jpg"
+    }
+  ]
+}
+```
+
+### Character Object Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | string | Character's full name |
+| `age` | string | Character's age (may be "Unknown") |
+| `occupation` | string | Character's occupation |
+| `gender` | string | Character's gender |
+| `portrait_path` | string | Relative path to character portrait |
+
+## Image URL Construction
+
+<Warning>
+  Portrait paths must be sanitized before use to prevent path traversal attacks.
+</Warning>
+
+```javascript
+function sanitizeImageUrl(portraitPath) {
+  const FALLBACK = "https://via.placeholder.com/200x200/cccccc/666666?text=No+Image";
+  
+  if (!portraitPath) return FALLBACK;
+  
+  const path = portraitPath.toString();
+  
+  // Security validation
+  if (!path.startsWith("/") || path.includes("..") || path.includes("//")) {
+    console.warn("Invalid image path:", path);
+    return FALLBACK;
+  }
+  
+  return `https://cdn.thesimpsonsapi.com/200${path}`;
+}
+```
+
+See: `api_consumer.js:45-63`
+
+## Pagination Management
+
+### State Tracking
+
+The pagination manager maintains internal state:
+
+```javascript
+this.state = {
+  currentPage: 1,
+  isLoading: false,
+  hasNextPage: true,
+  cache: new Map()
+};
+```
+
+See: `SimpsonsPaginationManager.js:3-8`
+
+### Navigation Methods
+
+<Accordion title="nextPage()">
+  Returns the next page number if available:
+  ```javascript
+  nextPage() {
+    if (!this.state.hasNextPage) return this.state.currentPage;
+    return this.state.currentPage + 1;
+  }
+  ```
+  See: `SimpsonsPaginationManager.js:162-165`
+</Accordion>
+
+<Accordion title="prevPage()">
+  Returns the previous page number (minimum 1):
+  ```javascript
+  prevPage() {
+    return Math.max(1, this.state.currentPage - 1);
+  }
+  ```
+  See: `SimpsonsPaginationManager.js:167-169`
+</Accordion>
+
+### Empty Results Detection
+
+When the API returns an empty results array, pagination is disabled:
+
+```javascript
+if (data.results.length === 0) {
+  this.renderer.showEmpty();
+  this.updateNavigationButtons(false);
+  return;
+}
+```
+
+See: `api/api_consumer.js:60-64`
+
+## Request Timeout
+
+<Info>
+  All API requests have a **10-second timeout** using `AbortController`.
+</Info>
+
+```javascript
+const controller = new AbortController();
+const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+try {
+  const res = await fetch(url, { signal: controller.signal });
+  // ...
+} finally {
+  clearTimeout(timeoutId);
+}
+```
+
+See: `SimpsonsPaginationManager.js:99-148`
+
+## Loading States
+
+The system prevents concurrent requests:
+
+```javascript
+async loadPage(page) {
+  if (this.state.isLoading) return null;
+  
+  this.state.isLoading = true;
+  
+  try {
+    const data = await this.fetchPage(page);
+    // ...
+  } finally {
+    this.state.isLoading = false;
+  }
+}
+```
+
+See: `SimpsonsPaginationManager.js:51-86`
+
+## Error Handling
+
+The API integration handles multiple error scenarios:
+
+- **Offline**: Detected via `navigator.onLine`
+- **Circuit Breaker Open**: Too many consecutive failures
+- **HTTP Errors**: Non-2xx status codes
+- **Invalid Response**: Missing or malformed `results` array
+- **Timeout**: Request exceeds 10 seconds
+
+For detailed error handling patterns, see [Error Handling](/api/error-handling).
+
+## Related Topics
+
+<CardGroup cols={3}>
+  <Card title="Error Handling" icon="triangle-exclamation" href="/api/error-handling">
+    Retry logic and error recovery
+  </Card>
+  <Card title="Caching Strategy" icon="database" href="/api/caching-strategy">
+    5-minute TTL cache implementation
+  </Card>
+  <Card title="Circuit Breaker" icon="bolt" href="/api/circuit-breaker">
+    Automatic failure protection
+  </Card>
+</CardGroup>

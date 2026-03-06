@@ -1,0 +1,134 @@
+---
+title: Tailwind CSS Setup
+description: Learn how Tailwind CSS is configured and integrated in The Simpsons Character Cards project
+---
+
+## Overview
+
+The Simpsons Character Cards project uses Tailwind CSS as its primary styling framework. Tailwind is configured with custom colors and follows a utility-first approach for rapid UI development.
+
+## Configuration File
+
+The Tailwind configuration is defined in `tailwind.config.js` at the project root:
+
+```javascript tailwind.config.js
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ["./src/**/*.{html,js}"],
+  theme: {
+    extend: {
+      colors: {
+        Lavender: "#DCE4F9",
+        Amarillo: "\t#f8db27"
+      }
+    },
+  },
+  plugins: [],
+}
+```
+
+### Content Paths
+
+The `content` array tells Tailwind where to scan for class names:
+
+```javascript
+content: ["./src/**/*.{html,js}"]
+```
+
+This configuration scans:
+- All HTML files in the `src` directory and subdirectories
+- All JavaScript files in the `src` directory and subdirectories
+
+<Note>
+Tailwind uses tree-shaking to include only the CSS for classes actually used in your HTML and JavaScript files, resulting in a much smaller production bundle.
+</Note>
+
+## Base Styles
+
+The `src/input.css` file imports Tailwind's layers and defines custom styles:
+
+```css input.css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+    font-family: 'Simpson';
+    src: url('./fonts/Simpsonfont\ DEMO.otf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+}
+
+body {
+    font-family: 'Simpson', Arial, sans-serif;
+}
+
+.text-outline-black {
+    -webkit-text-stroke: 3px black;
+    color: #FFD90F;
+}
+
+@layer components {
+    .nav-btn {
+        @apply px-6 py-2 bg-transparent border-2 border-blue-400 
+               text-blue-600 font-medium rounded hover:bg-yellow-400 
+               hover:text-amber-700 hover:border-amber-800 
+               transition-colors duration-300;
+    }
+}
+```
+
+### Key Features
+
+**Custom Font**: The Simpson font is loaded via `@font-face` and applied globally to the body
+
+**Custom Utility**: `.text-outline-black` creates the iconic Simpsons yellow text with black outline
+
+**Component Layer**: The `.nav-btn` class uses Tailwind's `@apply` directive to create reusable button styles
+
+## Build Process
+
+Tailwind CSS processes the `input.css` file and generates `output.css` with only the utilities you use.
+
+<Tip>
+The Tailwind CLI watches your files during development and rebuilds CSS automatically when you save changes.
+</Tip>
+
+### Including Compiled CSS
+
+The compiled CSS is linked in `index.html`:
+
+```html
+<link rel="stylesheet" href="output.css">
+```
+
+## Using Tailwind in HTML
+
+Tailwind classes are applied directly to HTML elements:
+
+```html
+<header class="main-header top-0 left-0 bg-Lavender w-full h-auto bg-blue-50 shadow-md z-10 text-slate-200">
+    <nav class="main-nav flex flex-col md:flex-row md:justify-evenly items-center justify-evenly gap-4 p-4">
+        <button class="nav-btn" data-target="home">Home</button>
+    </nav>
+</header>
+```
+
+## Using Tailwind in JavaScript
+
+When creating DOM elements dynamically, classes are assigned via the `className` property:
+
+```javascript SecureCharacterRenderer.js
+const card = document.createElement('div');
+card.className = 'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+```
+
+<Note>
+Dynamic class names must be present in your JavaScript files for Tailwind to detect and include them during the build process.
+</Note>
+
+## Related Resources
+
+- [Custom Colors](/styling/custom-colors) - Learn about the Lavender and Amarillo color extensions
+- [Responsive Design](/styling/responsive-design) - Discover responsive utilities and breakpoints
+- [Official Tailwind Docs](https://tailwindcss.com/docs) - Complete Tailwind CSS documentation

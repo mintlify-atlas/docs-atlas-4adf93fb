@@ -1,0 +1,269 @@
+---
+title: Responsive Design
+description: Responsive utilities, breakpoints, and mobile-first layout strategies used in The Simpsons Character Cards
+---
+
+## Overview
+
+The Simpsons Character Cards project follows a **mobile-first** responsive design approach using Tailwind CSS's responsive utilities. The layout adapts seamlessly from mobile devices to large desktop screens.
+
+## Tailwind Breakpoints
+
+Tailwind uses the following default breakpoints:
+
+| Prefix | Minimum Width | CSS Media Query |
+|--------|---------------|------------------|
+| `sm:` | 640px | `@media (min-width: 640px)` |
+| `md:` | 768px | `@media (min-width: 768px)` |
+| `lg:` | 1024px | `@media (min-width: 1024px)` |
+| `xl:` | 1280px | `@media (min-width: 1280px)` |
+| `2xl:` | 1536px | `@media (min-width: 1536px)` |
+
+<Tip>
+Unprefixed utilities apply at all screen sizes, while prefixed utilities (like `md:`) only apply at that breakpoint and above.
+</Tip>
+
+## Mobile-First Approach
+
+Styles are defined for mobile first, then enhanced at larger breakpoints:
+
+```html
+<!-- Base: Mobile style (applies to all sizes) -->
+<!-- md: Tablet and up -->
+<div class="text-center md:text-left">
+  Centered on mobile, left-aligned on tablet+
+</div>
+```
+
+## Responsive Navigation
+
+The navigation switches from vertical stacking on mobile to horizontal layout on tablets:
+
+```html index.html:23
+<nav class="main-nav flex flex-col md:flex-row md:justify-evenly items-center justify-evenly gap-4 p-4">
+    <a href="#home"><img class="logo-link mx-auto mb-4 w-28 h-28" src="img/ic_donut.png" alt="logo perfumeria elixir"></a>
+    <button class="nav-btn" data-target="home">Home</button>
+    <button class="nav-btn" data-target="characters-section">Characters</button>
+</nav>
+```
+
+**Breakdown:**
+- `flex flex-col`: Vertical stack by default (mobile)
+- `md:flex-row`: Horizontal row at 768px and above
+- `md:justify-evenly`: Even spacing between items on larger screens
+- `items-center`: Vertical centering at all sizes
+
+## Hero Section Responsive Layout
+
+The hero section demonstrates a complete responsive transformation:
+
+```html index.html:34-44
+<section id="home" class="section hero border-l-orange-300 flex flex-col md:flex-row h-screen text-center justify-center md:justify-evenly items-center
+        bg-[url('./img/bg_simpsons.jpg')] bg-cover bg-center bg-no-repeat">
+
+    <div>
+        <h1 class="text-6xl md:text-8xl font-medium text-outline-black mb-4">The Simpsons</h1>
+        <h2 class="text-4xl md:text-5xl font-medium mb-4">Character Cards</h2>
+        <p class="text-xl md:text-3xl">Cards of the characters from The Simpsons</p>
+    </div>
+    <div id="three-container" class="w-full md:w-1/2 h-[400px] md:h-[500px] bg-transparent">
+        <canvas id="three-canvas" class="w-full h-full"></canvas>
+    </div>
+
+</section>
+```
+
+### Typography Scaling
+
+| Element | Mobile | Desktop (md:) |
+|---------|---------|---------------|
+| Main heading | `text-6xl` | `text-8xl` |
+| Subheading | `text-4xl` | `text-5xl` |
+| Body text | `text-xl` | `text-3xl` |
+
+### Layout Changes
+
+**Mobile (`flex flex-col`):**
+- Content stacks vertically
+- Center-aligned
+- Full-width 3D container
+
+**Desktop (`md:flex-row md:justify-evenly`):**
+- Content flows horizontally
+- Space distributed evenly
+- 3D container takes half width
+
+## Character Grid System
+
+The character cards use a responsive grid that adapts column count based on screen size:
+
+```html index.html:56-59
+<div id="characters-container"
+    class="characters-container grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+    <!-- Cards will appear here -->
+</div>
+```
+
+### Grid Breakpoints
+
+| Screen Size | Columns | Breakpoint |
+|-------------|---------|------------|
+| Mobile | 1 | Default |
+| Small | 2 | `sm:` (640px+) |
+| Medium | 3 | `md:` (768px+) |
+| Large | 4 | `lg:` (1024px+) |
+
+<Note>
+The consistent `gap-6` spacing ensures cards remain visually separated at all screen sizes.
+</Note>
+
+## Dynamic Card Generation
+
+When cards are created dynamically via JavaScript, they inherit the grid's responsive behavior:
+
+```javascript SecureCharacterRenderer.js:60-71
+createCharacterCard(character) {
+    const card = document.createElement('div');
+    card.className =
+        'character-card bg-white rounded-lg shadow-md overflow-hidden hover:shadow-xl transition-shadow duration-300';
+
+    card.append(
+        this.createImage(character),
+        this.createInfo(character)
+    );
+
+    return card;
+}
+```
+
+Each card maintains consistent styling while the parent grid handles responsive layout.
+
+## Responsive Images
+
+Images use responsive sizing with object-fit utilities:
+
+```javascript SecureCharacterRenderer.js:73-90
+createImage(character) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'w-full h-48 overflow-hidden';
+
+    const img = document.createElement('img');
+    img.className = 'w-full h-full object-contain';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+
+    img.dataset.src = this.sanitizeImageUrl(character);
+    img.alt = `Portrait of ${character.name || 'character'}`;
+
+    img.onerror = () => {
+        img.src = 'https://via.placeholder.com/200x200/cccccc/666666?text=No+Image';
+    };
+
+    wrapper.appendChild(img);
+    return wrapper;
+}
+```
+
+**Key responsive features:**
+- `w-full h-full`: Image fills container at all sizes
+- `object-contain`: Maintains aspect ratio without cropping
+- `loading='lazy'`: Defers loading for better performance
+
+## Best Practices
+
+### 1. Start Mobile-First
+
+Define base styles for mobile, then add breakpoint modifiers:
+
+```html
+<!-- Good: Mobile-first approach -->
+<div class="text-sm md:text-base lg:text-lg">
+
+<!-- Avoid: Desktop-first approach -->
+<div class="text-lg md:text-base sm:text-sm">
+```
+
+### 2. Use Consistent Breakpoints
+
+Stick to the same breakpoints across your layout:
+
+```html
+<div class="flex-col md:flex-row">
+  <div class="w-full md:w-1/2">Left column</div>
+  <div class="w-full md:w-1/2">Right column</div>
+</div>
+```
+
+### 3. Combine with Custom Colors
+
+Responsive utilities work seamlessly with custom colors:
+
+```html
+<button class="bg-Amarillo md:bg-Lavender p-4 md:p-6">
+  Yellow on mobile, Lavender on desktop
+</button>
+```
+
+### 4. Test at Multiple Breakpoints
+
+Always test your layouts at:
+- 375px (iPhone SE)
+- 768px (iPad portrait)
+- 1024px (iPad landscape)
+- 1920px (Desktop)
+
+## Common Responsive Patterns
+
+### Stacked to Horizontal
+
+```html
+<div class="flex flex-col md:flex-row gap-4">
+  <div>Item 1</div>
+  <div>Item 2</div>
+  <div>Item 3</div>
+</div>
+```
+
+### Hidden at Small Sizes
+
+```html
+<div class="hidden md:block">
+  Only visible on tablet and above
+</div>
+```
+
+### Different Spacing
+
+```html
+<div class="p-4 md:p-8 lg:p-12">
+  Padding increases with screen size
+</div>
+```
+
+### Responsive Text Alignment
+
+```html
+<h1 class="text-center md:text-left">
+  Centered on mobile, left-aligned on desktop
+</h1>
+```
+
+## Smooth HTML Scrolling
+
+The HTML element includes smooth scrolling for better UX:
+
+```html index.html:2
+<html lang="en" class="scroll-smooth">
+```
+
+This enables smooth anchor navigation throughout the page.
+
+<Tip>
+The `scroll-smooth` utility applies CSS `scroll-behavior: smooth` for a better user experience when navigating to anchor links.
+</Tip>
+
+## Related Resources
+
+- [Tailwind Setup](/styling/tailwind-setup) - Complete Tailwind configuration
+- [Custom Colors](/styling/custom-colors) - Using Lavender and Amarillo colors responsively
+- [Tailwind Responsive Design Docs](https://tailwindcss.com/docs/responsive-design) - Official documentation

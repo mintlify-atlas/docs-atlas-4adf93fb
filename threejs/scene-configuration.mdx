@@ -1,0 +1,418 @@
+---
+title: 'Scene Configuration'
+description: 'Configuring ThreeJS scene, camera, lights, renderer, and controls'
+---
+
+# Scene Configuration
+
+This guide covers the complete setup of the ThreeJS scene including camera, lights, renderer, and orbit controls for the Homer Simpson 3D model.
+
+## Scene Initialization
+
+Create a new ThreeJS scene:
+
+```javascript 3d_homer_main.js
+const scene = new THREE.Scene();
+```
+
+### Transparent Background
+
+For integration with web pages, set the background to transparent:
+
+```javascript 3d_homer_main.js
+const scene = new THREE.Scene();
+scene.background = null;
+```
+
+<Note>
+  Setting `scene.background = null` allows the page background to show through, perfect for overlaying 3D content on existing designs.
+</Note>
+
+## Camera Configuration
+
+Create a perspective camera with specific parameters:
+
+```javascript 3d_homer_main.js
+const camera = new THREE.PerspectiveCamera(
+  30,
+  canvas.clientWidth / canvas.clientHeight,
+  0.1,
+  1000
+);
+camera.position.set(0, 3, 15);
+```
+
+### Camera Parameters
+
+<Steps>
+  <Step title="Field of View">
+    **30 degrees** - A narrow FOV creates less distortion and a more natural look
+  </Step>
+  
+  <Step title="Aspect Ratio">
+    `canvas.clientWidth / canvas.clientHeight` - Matches the canvas dimensions
+  </Step>
+  
+  <Step title="Near Clipping Plane">
+    **0.1** - Objects closer than 0.1 units won't be rendered
+  </Step>
+  
+  <Step title="Far Clipping Plane">
+    **1000** - Objects farther than 1000 units won't be rendered
+  </Step>
+</Steps>
+
+### Camera Position
+
+```javascript
+camera.position.set(0, 3, 15);
+```
+
+- **X**: 0 (centered horizontally)
+- **Y**: 3 (slightly above the model)
+- **Z**: 15 (distance from the model)
+
+## Renderer Configuration
+
+### Basic Renderer
+
+```javascript 3d_homer_main.js
+const renderer = new THREE.WebGLRenderer({ 
+  canvas, 
+  antialias: true, 
+  alpha: true 
+});
+renderer.setPixelRatio(window.devicePixelRatio);
+```
+
+### Enhanced Renderer
+
+For better performance and visual quality:
+
+```javascript 3d_homer_main.js
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: false
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+```
+
+### Renderer Options
+
+<CodeGroup>
+```javascript Basic Options
+{
+  canvas: canvas,              // Target canvas element
+  antialias: true,            // Smooth edges
+  alpha: true                 // Transparent background
+}
+```
+
+```javascript Performance Options
+{
+  powerPreference: 'high-performance',  // Use GPU if available
+  preserveDrawingBuffer: false          // Better performance
+}
+```
+
+```javascript Color Management
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+```
+</CodeGroup>
+
+<Note>
+  **Pixel Ratio**: Capped at 2 using `Math.min(window.devicePixelRatio, 2)` to prevent excessive rendering on high-DPI displays (4K, Retina), improving performance.
+</Note>
+
+## Lighting Setup
+
+### Basic Lighting
+
+```javascript 3d_homer_main.js
+scene.add(new THREE.AmbientLight(0xffffff, 1));
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+dirLight.position.set(5, 5, 5);
+scene.add(dirLight);
+```
+
+### Enhanced Lighting
+
+For more realistic lighting with multiple sources:
+
+```javascript 3d_homer_main.js
+// Ambient light - overall illumination
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+// Directional light - main light source
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(5, 10, 7);
+dirLight.castShadow = false;
+scene.add(dirLight);
+
+// Hemisphere light - sky and ground lighting
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.3));
+```
+
+### Light Types and Parameters
+
+<Steps>
+  <Step title="Ambient Light">
+    **Color**: `0xffffff` (white), **Intensity**: 0.6
+    
+    Provides uniform lighting from all directions
+  </Step>
+  
+  <Step title="Directional Light">
+    **Color**: `0xffffff` (white), **Intensity**: 0.8, **Position**: (5, 10, 7)
+    
+    Simulates sunlight from a specific direction
+  </Step>
+  
+  <Step title="Hemisphere Light">
+    **Sky Color**: `0xffffff` (white), **Ground Color**: `0x444444` (dark gray), **Intensity**: 0.3
+    
+    Creates realistic outdoor lighting with sky and ground colors
+  </Step>
+</Steps>
+
+## OrbitControls Setup
+
+Configure camera controls for user interaction:
+
+```javascript 3d_homer_main.js
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enableZoom = false;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 10;
+```
+
+### Enhanced Controls
+
+With polar angle restrictions:
+
+```javascript 3d_homer_main.js
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enableZoom = false;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 5;
+controls.maxPolarAngle = Math.PI / 2;
+```
+
+### Control Parameters
+
+| Parameter | Value | Description |
+|-----------|-------|-------------|
+| `enableDamping` | `true` | Smooth, inertial camera movement |
+| `enableZoom` | `false` | Disable zoom functionality |
+| `enablePan` | `false` | Disable panning (movement) |
+| `autoRotate` | `true` | Automatically rotate the model |
+| `autoRotateSpeed` | `5` | Rotation speed (degrees per frame) |
+| `maxPolarAngle` | `Math.PI / 2` | Restrict vertical rotation to 90° |
+
+<Note type="info">
+  **Auto-rotation**: The model rotates automatically at 5-10 degrees per frame. Users can still interact with the model, but it will resume auto-rotation when idle.
+</Note>
+
+## Animation Loop
+
+Create the render loop:
+
+```javascript 3d_homer_main.js
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+```
+
+### Animation with Cleanup
+
+Track animation ID for proper cleanup:
+
+```javascript 3d_homer_main.js
+let animationId;
+
+function animate() {
+  animationId = requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+```
+
+<Note>
+  `controls.update()` must be called in the animation loop when `enableDamping` is true to apply smooth camera movement.
+</Note>
+
+## Responsive Resize Handling
+
+### Basic Resize
+
+```javascript 3d_homer_main.js
+function resizeRenderer() {
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+}
+
+resizeRenderer();
+window.addEventListener("resize", resizeRenderer);
+```
+
+### Debounced Resize
+
+Prevent excessive resize calculations:
+
+```javascript 3d_homer_main.js
+let resizeTimeout;
+
+function handleResize() {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    resizeRenderer();
+  }, 100);
+}
+
+resizeRenderer();
+window.addEventListener("resize", handleResize);
+```
+
+<Note>
+  The debounced resize waits **100ms** after the last resize event before recalculating, reducing performance impact during window resizing.
+</Note>
+
+## Resource Cleanup
+
+Clean up resources when the page unloads:
+
+```javascript 3d_homer_main.js
+window.addEventListener("beforeunload", () => {
+  cancelAnimationFrame(animationId);
+  controls.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
+```
+
+<Steps>
+  <Step title="Cancel Animation">
+    Stop the animation loop with `cancelAnimationFrame()`
+  </Step>
+  
+  <Step title="Dispose Controls">
+    Remove event listeners with `controls.dispose()`
+  </Step>
+  
+  <Step title="Dispose Renderer">
+    Clean up WebGL resources with `renderer.dispose()`
+  </Step>
+  
+  <Step title="Force Context Loss">
+    Force WebGL context cleanup with `renderer.forceContextLoss()`
+  </Step>
+</Steps>
+
+## Complete Configuration Example
+
+```javascript 3d_homer_main.js
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas = document.getElementById("three-canvas");
+const container = document.getElementById("three-container");
+
+// Scene
+const scene = new THREE.Scene();
+scene.background = null;
+
+// Camera
+const camera = new THREE.PerspectiveCamera(
+  30,
+  canvas.clientWidth / canvas.clientHeight,
+  0.1,
+  1000
+);
+camera.position.set(0, 3, 15);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: false
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1;
+
+// Lights
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(5, 10, 7);
+scene.add(dirLight);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.3));
+
+// Controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enableZoom = false;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 5;
+controls.maxPolarAngle = Math.PI / 2;
+
+// Animation
+let animationId;
+function animate() {
+  animationId = requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// Resize
+function resizeRenderer() {
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+}
+
+let resizeTimeout;
+function handleResize() {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => resizeRenderer(), 100);
+}
+
+resizeRenderer();
+window.addEventListener("resize", handleResize);
+
+// Cleanup
+window.addEventListener("beforeunload", () => {
+  cancelAnimationFrame(animationId);
+  controls.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
+```

@@ -1,0 +1,194 @@
+---
+title: 'Homer Model Loading'
+description: 'Loading and configuring the Homer Simpson GLTF 3D model'
+---
+
+# Homer Model Loading
+
+This guide covers loading the Homer Simpson 3D model using GLTFLoader, including scaling, positioning, and optimization techniques.
+
+## GLTFLoader Setup
+
+Create a new instance of GLTFLoader:
+
+```javascript 3d_homer_main.js
+const loader = new GLTFLoader();
+```
+
+## Loading the Model
+
+### Basic Model Loading
+
+Load the Homer Simpson GLTF model from the models directory:
+
+```javascript 3d_homer_main.js
+loader.load("./models/homer_simpson/scene.gltf", (gltf) => {
+  const model = gltf.scene;
+  model.scale.set(1.2, 1.2, 1.2);
+  scene.add(model);
+});
+```
+
+### Enhanced Loading with Disposal
+
+For better memory management, implement model disposal when loading:
+
+```javascript 3d_homer_main.js
+let currentModel = null;
+
+function disposeModel(model) {
+  model.traverse(child => {
+    if (child.isMesh) {
+      child.geometry?.dispose();
+      if (Array.isArray(child.material)) {
+        child.material.forEach(m => m.dispose());
+      } else {
+        child.material?.dispose();
+      }
+    }
+  });
+  scene.remove(model);
+}
+
+loader.load("./models/homer_simpson/scene.gltf", (gltf) => {
+  if (currentModel) {
+    disposeModel(currentModel);
+  }
+  
+  currentModel = gltf.scene;
+  currentModel.scale.set(1.2, 1.2, 1.2);
+  
+  scene.add(currentModel);
+});
+```
+
+<Note>
+  The `disposeModel` function properly cleans up geometries and materials to prevent memory leaks when replacing models.
+</Note>
+
+## Model Transformation
+
+### Scaling
+
+The Homer model is scaled uniformly by **1.2x** on all axes:
+
+```javascript
+model.scale.set(1.2, 1.2, 1.2);
+```
+
+<Note type="info">
+  Scale values:
+  - **X axis**: 1.2 (width)
+  - **Y axis**: 1.2 (height)
+  - **Z axis**: 1.2 (depth)
+</Note>
+
+### Default Position
+
+The model uses the default position `(0, 0, 0)` at the scene origin. The camera is positioned to view the model:
+
+```javascript
+camera.position.set(0, 3, 15);
+```
+
+## Model Optimization
+
+Apply performance optimizations to the loaded model:
+
+```javascript 3d_homer_main.js
+currentModel.traverse(child => {
+  if (child.isMesh) {
+    child.frustumCulled = true;
+    if (child.material) {
+      child.material.precision = 'mediump';
+    }
+  }
+});
+```
+
+<Steps>
+  <Step title="Frustum Culling">
+    `frustumCulled = true` ensures objects outside the camera view are not rendered
+  </Step>
+  
+  <Step title="Material Precision">
+    `precision = 'mediump'` reduces shader precision for better performance on mobile devices
+  </Step>
+</Steps>
+
+## Model Structure
+
+The GLTF file structure:
+
+```
+models/
+└── homer_simpson/
+    └── scene.gltf
+```
+
+<Note type="warning">
+  Ensure the model path is correct relative to your HTML file. The path `./models/homer_simpson/scene.gltf` assumes the models folder is in the same directory as your HTML.
+</Note>
+
+## Complete Loading Example
+
+<CodeGroup>
+```javascript Basic Loading
+const loader = new GLTFLoader();
+loader.load("./models/homer_simpson/scene.gltf", (gltf) => {
+  const model = gltf.scene;
+  model.scale.set(1.2, 1.2, 1.2);
+  scene.add(model);
+});
+```
+
+```javascript Optimized Loading
+let currentModel = null;
+
+const loader = new GLTFLoader();
+loader.load("./models/homer_simpson/scene.gltf", (gltf) => {
+  if (currentModel) {
+    disposeModel(currentModel);
+  }
+  
+  currentModel = gltf.scene;
+  currentModel.scale.set(1.2, 1.2, 1.2);
+  
+  currentModel.traverse(child => {
+    if (child.isMesh) {
+      child.frustumCulled = true;
+      if (child.material) {
+        child.material.precision = 'mediump';
+      }
+    }
+  });
+  
+  scene.add(currentModel);
+});
+```
+</CodeGroup>
+
+## Error Handling
+
+Add error handling for failed model loads:
+
+```javascript
+loader.load(
+  "./models/homer_simpson/scene.gltf",
+  (gltf) => {
+    // Success callback
+    const model = gltf.scene;
+    scene.add(model);
+  },
+  undefined,
+  (error) => {
+    console.error('Error loading model:', error);
+  }
+);
+```
+
+## Next Steps
+
+- Configure scene lighting and renderer (see [Scene Configuration](/threejs/scene-configuration))
+- Add animation loop for model rotation
+- Implement responsive canvas sizing

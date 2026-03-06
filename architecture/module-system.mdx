@@ -1,0 +1,695 @@
+---
+title: Module System
+description: ES6 module architecture, import/export patterns, and dependency management
+---
+
+## Overview
+
+The application uses **native ES6 modules** with no build tools or bundlers. All modules are loaded directly by the browser using `<script type="module">` tags and standard `import`/`export` syntax.
+
+<CardGroup cols={3}>
+  <Card title="Module Format" icon="cube">
+    ES6 Modules (ESM)
+  </Card>
+  <Card title="Loading Strategy" icon="download">
+    Native browser imports
+  </Card>
+  <Card title="Bundler" icon="box">
+    None (development-first)
+  </Card>
+</CardGroup>
+
+<Note>
+The project prioritizes simplicity and developer experience by avoiding build tooling. This is suitable for small-to-medium applications with modern browser support.
+</Note>
+
+## Import Map Configuration
+
+The application uses an **import map** to resolve external dependencies from CDN.
+
+```html index.html:10-17
+<script type="importmap">
+    {
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/"
+    }
+    }
+</script>
+```
+
+### How Import Maps Work
+
+**Without import map:**
+```javascript
+// ❌ Fails - browser doesn't know where to find 'three'
+import * as THREE from 'three';
+```
+
+**With import map:**
+```javascript
+// ✅ Works - maps to CDN URL
+import * as THREE from 'three';
+// Resolves to: https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js
+```
+
+**Benefits:**
+- No npm install required
+- Consistent import syntax with bundled projects
+- Version pinning (v0.182.0)
+- Shared CDN caching across sites
+
+## Module Loading
+
+Three separate entry points load modules independently:
+
+```html index.html:71-73
+<script type="module" src="./js/three/3d_homer_main.js"></script>
+<script type="module" src="./js/main.js"></script>
+<script src="./js/utils/scroll_buttons.js"></script>
+```
+
+### Loading Sequence
+
+<Steps>
+  <Step title="Parse HTML">
+    Browser parses `index.html` and discovers script tags
+  </Step>
+  
+  <Step title="Load Modules">
+    Modules load asynchronously:
+    - `3d_homer_main.js` → Three.js imports
+    - `main.js` → Application module chain
+    - `scroll_buttons.js` → Standalone utility
+  </Step>
+  
+  <Step title="Execute on DOMContentLoaded">
+    Modules wait for DOM ready before initializing
+  </Step>
+</Steps>
+
+<Note type="info">
+ES6 modules are automatically deferred, so they don't block HTML parsing. They execute after the document is parsed but before DOMContentLoaded.
+</Note>
+
+## Dependency Graph
+
+The application has two independent module graphs:
+
+### Application Module Graph
+
+```mermaid
+graph TD
+    A[main.js] --> B[api/SimpsonsApp.js]
+    B --> C[api/ApiConsumer.js]
+    C --> D[api/SimpsonsPaginationManager.js]
+    C --> E[render/SecureCharacterRenderer.js]
+    C --> F[utils/ImageLazyLoader.js]
+    
+    style A fill:#e1f5ff
+    style B fill:#fff3e0
+    style C fill:#fff3e0
+    style D fill:#f3e5f5
+    style E fill:#e8f5e9
+    style F fill:#fce4ec
+```
+
+### 3D Module Graph
+
+```mermaid
+graph TD
+    A[3d_homer_main.js] --> B[three CDN]
+    A --> C[three/addons/OrbitControls]
+    A --> D[three/addons/GLTFLoader]
+    B --> C
+    B --> D
+    
+    style A fill:#e1f5ff
+    style B fill:#ffebee
+    style C fill:#ffebee
+    style D fill:#ffebee
+```
+
+<Accordion title="Utility Module: scroll_buttons.js">
+  **Independent Module** - No imports or exports
+  
+  ```javascript scroll_buttons.js:1
+  document.addEventListener("DOMContentLoaded", () => {
+  ```
+  
+  This module runs standalone and doesn't participate in the import graph.
+</Accordion>
+
+## Import/Export Patterns
+
+### Named Exports (Class Modules)
+
+All class-based modules use **named exports**:
+
+```javascript SimpsonsApp.js:3
+export class SimpsonsApp {
+```
+
+```javascript ApiConsumer.js:6
+export class ApiConsumer {
+```
+
+```javascript SimpsonsPaginationManager.js:1
+export class SimpsonsPaginationManager {
+```
+
+**Corresponding imports:**
+
+```javascript main.js:1
+import { SimpsonsApp } from './api/SimpsonsApp.js';
+```
+
+```javascript api_consumer.js:1-3
+import { SecureCharacterRenderer } from '../render/SecureCharacterRenderer.js';
+import { SimpsonsPaginationManager } from './SimpsonsPaginationManager.js';
+import { ImageLazyLoader } from '../utils/ImageLazyLoader.js';
+```
+
+<Note>
+**Why named exports?** 
+- Explicit about what's being exported
+- Better IDE autocomplete
+- Prevents accidental default import renaming
+- Matches common JavaScript style guides
+</Note>
+
+### Namespace Imports (External Libraries)
+
+Three.js uses **namespace imports**:
+
+```javascript 3d_homer_main.js:1-3
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+```
+
+**Pattern:**
+- `import * as THREE` → Full namespace (contains many exports)
+- `import { OrbitControls }` → Named import for specific classes
+
+### No Default Exports
+
+The codebase **never uses default exports**:
+
+```javascript
+// ❌ Not used in this project
+export default class SimpsonsApp { }
+
+// ✅ Always use named exports
+export class SimpsonsApp { }
+```
+
+**Rationale:**
+- Consistent import syntax across all modules
+- Easier refactoring (name changes break at compile time)
+- Clear about what's exported
+
+## Module Categories
+
+### Entry Points
+
+Modules that are loaded directly via `<script>` tags:
+
+<CardGroup cols={3}>
+  <Card title="main.js" icon="door-open">
+    Application bootstrap
+    
+    **Imports:** SimpsonsApp
+    
+    **Exports:** None
+  </Card>
+  
+  <Card title="3d_homer_main.js" icon="cube">
+    3D scene entry
+    
+    **Imports:** Three.js, OrbitControls, GLTFLoader
+    
+    **Exports:** None
+  </Card>
+  
+  <Card title="scroll_buttons.js" icon="arrows-up-down">
+    Navigation utility
+    
+    **Imports:** None
+    
+    **Exports:** None
+  </Card>
+</CardGroup>
+
+### Application Layer Modules
+
+Coordinate user interactions and business logic:
+
+```javascript
+api/SimpsonsApp.js
+  → Controls application lifecycle
+  → Imports: None internally (instantiates in main.js)
+  → Exports: SimpsonsApp class
+
+api/ApiConsumer.js
+  → Orchestrates API, rendering, and lazy loading
+  → Imports: SecureCharacterRenderer, SimpsonsPaginationManager, ImageLazyLoader
+  → Exports: ApiConsumer class
+```
+
+### Data Layer Modules
+
+Manage state and external data:
+
+```javascript
+api/SimpsonsPaginationManager.js
+  → Handles API requests, caching, circuit breaker
+  → Imports: None (pure data layer)
+  → Exports: SimpsonsPaginationManager class
+```
+
+**Key characteristic:** No DOM dependencies
+
+### Presentation Layer Modules
+
+Handle UI rendering:
+
+```javascript
+render/SecureCharacterRenderer.js
+  → Creates DOM elements for character cards
+  → Imports: None (pure rendering)
+  → Exports: SecureCharacterRenderer class
+```
+
+**Key characteristic:** No business logic, only DOM manipulation
+
+### Utility Modules
+
+Reusable functionality:
+
+```javascript
+utils/ImageLazyLoader.js
+  → Lazy loading using IntersectionObserver
+  → Imports: None
+  → Exports: ImageLazyLoader class
+
+utils/scroll_buttons.js
+  → Smooth scrolling utility
+  → Imports: None
+  → Exports: None (side effects only)
+```
+
+## Dependency Management
+
+### Internal Dependencies
+
+All internal imports use **relative paths** with `.js` extensions:
+
+```javascript api_consumer.js:1-3
+import { SecureCharacterRenderer } from '../render/SecureCharacterRenderer.js';
+import { SimpsonsPaginationManager } from './SimpsonsPaginationManager.js';
+import { ImageLazyLoader } from '../utils/ImageLazyLoader.js';
+```
+
+**Path patterns:**
+- `./` → Same directory
+- `../` → Parent directory
+- Always include `.js` extension (required for native ES modules)
+
+### External Dependencies
+
+Only one external dependency: **Three.js v0.182.0**
+
+**Loaded from:** jsDelivr CDN
+
+**Used by:** `3d_homer_main.js` only
+
+**Import pattern:**
+```javascript 3d_homer_main.js:1-3
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+```
+
+### Circular Dependency Prevention
+
+The architecture prevents circular dependencies through **strict layering**:
+
+<Steps>
+  <Step title="Entry Layer">
+    `main.js` imports from Application Layer
+  </Step>
+  
+  <Step title="Application Layer">
+    `SimpsonsApp`, `ApiConsumer` import from Data/Presentation/Utility layers
+  </Step>
+  
+  <Step title="Data/Presentation/Utility Layers">
+    Never import from Application or Entry layers
+  </Step>
+</Steps>
+
+**Rule:** Dependencies only flow downward, never upward or laterally.
+
+## Module Isolation
+
+The application demonstrates excellent **separation of concerns**:
+
+### Independent Module Groups
+
+<CardGroup cols={2}>
+  <Card title="Character Cards System" icon="address-card">
+    **Modules:**
+    - main.js
+    - SimpsonsApp
+    - ApiConsumer
+    - SimpsonsPaginationManager
+    - SecureCharacterRenderer
+    - ImageLazyLoader
+    
+    **Can function:** Without 3D scene
+  </Card>
+  
+  <Card title="3D Visualization System" icon="cube">
+    **Modules:**
+    - 3d_homer_main.js
+    - Three.js (external)
+    - OrbitControls
+    - GLTFLoader
+    
+    **Can function:** Without character cards
+  </Card>
+</CardGroup>
+
+**Benefit:** Features can be independently developed, tested, and removed.
+
+### Shared Dependencies
+
+Only one shared resource: **DOM elements** (via `document`)
+
+- 3D scene uses `#three-canvas`
+- Character cards use `#characters-container`
+- Navigation uses `.nav-btn` elements
+
+No JavaScript module dependencies between systems.
+
+## Instantiation Patterns
+
+### Main Application Bootstrap
+
+```javascript main.js:3-5
+document.addEventListener('DOMContentLoaded', () => {
+    new SimpsonsApp();
+});
+```
+
+**Pattern:** Wait for DOM, then instantiate singleton controller.
+
+### Controller Initialization
+
+```javascript SimpsonsApp.js:10-18
+init() {
+    const container = document.getElementById('characters-container');
+    const nextBtn = document.querySelectorAll('.next-page-api');
+    const prevBtn = document.querySelectorAll('.previous-page-api');
+    this.api = new ApiConsumer(container, nextBtn, prevBtn);
+
+    this.setupNavigation();
+    this.api.loadInitial();
+}
+```
+
+**Pattern:** 
+1. Query DOM elements
+2. Instantiate dependencies with constructor injection
+3. Set up event handlers
+4. Load initial data
+
+### Composition Over Inheritance
+
+```javascript api_consumer.js:8-12
+constructor(container, nextBtn, prevBtn) {
+    this.container = container;
+    this.renderer = new SecureCharacterRenderer(container);
+    this.pagination = new SimpsonsPaginationManager();
+    this.lazyLoader = new ImageLazyLoader(container);
+```
+
+**Pattern:** `ApiConsumer` **composes** three specialized classes rather than inheriting.
+
+**Benefits:**
+- Flexible composition
+- Clear ownership
+- Easy to test in isolation
+
+## Browser Compatibility
+
+### Required Features
+
+The module system requires modern browser APIs:
+
+| Feature | Required | Fallback |
+|---------|----------|----------|
+| ES6 Modules | Yes | Use bundler (webpack/vite) |
+| Import Maps | Yes | Use importmap polyfill |
+| IntersectionObserver | Yes | Images won't lazy load |
+| MutationObserver | Yes | New images won't lazy load |
+| Fetch API | Yes | No data loading |
+| AbortController | Yes | Requests can't be cancelled |
+
+<Note type="warning">
+**Browser Support:**
+- Chrome 89+
+- Firefox 108+
+- Safari 16.4+
+- Edge 89+
+
+Internet Explorer is not supported.
+</Note>
+
+## Performance Considerations
+
+### Module Loading Performance
+
+**Advantages:**
+- Modules load in parallel
+- Browser-native caching
+- No bundle parse time
+
+**Disadvantages:**
+- More HTTP requests (8 JS files)
+- No tree-shaking
+- No code splitting
+
+### Optimization Opportunities
+
+<Accordion title="Production Build">
+  For production, consider bundling:
+  
+  ```bash
+  # Example with Vite
+  npm install -D vite
+  vite build
+  ```
+  
+  **Benefits:**
+  - Single HTTP request
+  - Minification
+  - Tree-shaking
+  - Code splitting
+</Accordion>
+
+<Accordion title="HTTP/2 Multiplexing">
+  Serve with HTTP/2 to mitigate multiple request overhead:
+  
+  - Requests multiplex over single connection
+  - Header compression
+  - Server push (optional)
+</Accordion>
+
+## Module Graph Visualization
+
+### Full Dependency Tree
+
+```
+index.html
+├── <script type="module" src="./js/main.js">
+│   └── import { SimpsonsApp } from './api/SimpsonsApp.js'
+│       └── import { ApiConsumer } from './api/api_consumer.js'
+│           ├── import { SecureCharacterRenderer } from '../render/SecureCharacterRenderer.js'
+│           ├── import { SimpsonsPaginationManager } from './SimpsonsPaginationManager.js'
+│           └── import { ImageLazyLoader } from '../utils/ImageLazyLoader.js'
+│
+├── <script type="module" src="./js/three/3d_homer_main.js">
+│   ├── import * as THREE from 'three'  [CDN]
+│   ├── import { OrbitControls } from 'three/addons/...'  [CDN]
+│   └── import { GLTFLoader } from 'three/addons/...'  [CDN]
+│
+└── <script src="./js/utils/scroll_buttons.js">
+    └── (No imports)
+```
+
+### Module Load Order
+
+1. **HTML Parsing**
+2. **Import Map Resolution**
+3. **Module Loading** (parallel):
+   - main.js → SimpsonsApp.js → ApiConsumer.js → [SecureCharacterRenderer.js, SimpsonsPaginationManager.js, ImageLazyLoader.js]
+   - 3d_homer_main.js → three.js (CDN) → [OrbitControls.js, GLTFLoader.js]
+   - scroll_buttons.js
+4. **DOMContentLoaded Event**
+5. **Module Execution**:
+   - SimpsonsApp constructor
+   - 3D scene setup
+   - Scroll button handlers
+
+## Testing Considerations
+
+### Module Testability
+
+**Advantages:**
+- Pure classes with clear interfaces
+- No global state (except DOM)
+- Easy to mock dependencies
+
+**Example test setup:**
+
+```javascript
+// Mock dependencies
+const mockRenderer = {
+  showLoading: jest.fn(),
+  renderCharacters: jest.fn()
+};
+
+const mockPagination = {
+  loadPage: jest.fn().mockResolvedValue({ results: [] })
+};
+
+// Inject mocks
+const consumer = new ApiConsumer(mockContainer, mockNextBtn, mockPrevBtn);
+consumer.renderer = mockRenderer;
+consumer.pagination = mockPagination;
+```
+
+### Integration Testing
+
+Modules are testable in browser environment:
+
+```javascript
+import { SimpsonsApp } from './js/api/SimpsonsApp.js';
+
+describe('SimpsonsApp', () => {
+  it('initializes with DOM elements', () => {
+    document.body.innerHTML = `
+      <div id="characters-container"></div>
+      <button class="next-page-api">Next</button>
+    `;
+    
+    const app = new SimpsonsApp();
+    expect(app.api).toBeDefined();
+  });
+});
+```
+
+## Best Practices Applied
+
+<CardGroup cols={2}>
+  <Card title="Explicit Extensions" icon="file-code">
+    Always include `.js` in imports
+    
+    ✅ `'./SimpsonsApp.js'`
+    
+    ❌ `'./SimpsonsApp'`
+  </Card>
+  
+  <Card title="Named Exports" icon="signature">
+    Use named exports for clarity
+    
+    ✅ `export class ApiConsumer`
+    
+    ❌ `export default ApiConsumer`
+  </Card>
+  
+  <Card title="Relative Paths" icon="route">
+    Use relative paths for internal modules
+    
+    ✅ `'../render/SecureCharacterRenderer.js'`
+    
+    ❌ `'/src/js/render/SecureCharacterRenderer.js'`
+  </Card>
+  
+  <Card title="Single Responsibility" icon="bullseye">
+    One class per module
+    
+    ✅ `SimpsonsApp.js` exports `SimpsonsApp`
+    
+    ❌ Multiple classes per file
+  </Card>
+</CardGroup>
+
+## Migration Path
+
+If the project needs to scale, here's a migration strategy:
+
+<Steps>
+  <Step title="Add Build Tool">
+    Introduce Vite or similar:
+    ```bash
+    npm install -D vite
+    ```
+  </Step>
+  
+  <Step title="Update Import Map">
+    Move Three.js to npm:
+    ```bash
+    npm install three
+    ```
+    Update imports:
+    ```javascript
+    import * as THREE from 'three'; // Now resolves to node_modules
+    ```
+  </Step>
+  
+  <Step title="Add TypeScript (Optional)">
+    Rename `.js` → `.ts` and add type definitions
+  </Step>
+  
+  <Step title="Configure Build">
+    Update `vite.config.js` for production optimization
+  </Step>
+</Steps>
+
+<Note>
+The current ES6 module structure makes migration straightforward since import/export syntax remains unchanged.
+</Note>
+
+## Summary
+
+The module system demonstrates:
+
+✅ **Native ES6 modules** without bundlers
+
+✅ **Clear dependency hierarchy** with layered architecture
+
+✅ **Named exports** for consistency
+
+✅ **Import maps** for external CDN dependencies
+
+✅ **Single responsibility** - one class per module
+
+✅ **Composition over inheritance** for flexibility
+
+✅ **Independent module graphs** (API vs 3D)
+
+✅ **No circular dependencies** through strict layering
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture Overview" icon="sitemap" href="/architecture/overview">
+    Learn about design patterns and data flow
+  </Card>
+  <Card title="Project Structure" icon="folder-tree" href="/architecture/project-structure">
+    Explore directory organization and file purposes
+  </Card>
+</CardGroup>

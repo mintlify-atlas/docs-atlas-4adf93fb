@@ -1,0 +1,287 @@
+---
+title: ApiConsumer
+description: Orchestrates data fetching, rendering, and navigation state for character cards
+icon: plug
+---
+
+## Overview
+
+The `ApiConsumer` class is the orchestration layer that coordinates between:
+- **SimpsonsPaginationManager:** API calls and caching
+- **SecureCharacterRenderer:** DOM rendering
+- **ImageLazyLoader:** Lazy loading images
+- **Navigation buttons:** Enabling/disabling based on state
+
+**Source:** `src/js/api/api_consumer.js`
+
+## Constructor
+
+```javascript
+constructor(container, nextBtn, prevBtn)
+```
+
+Creates a new ApiConsumer with references to the container and navigation buttons.
+
+<ParamField body="container" type="HTMLElement" required>
+  The DOM element where character cards will be rendered
+</ParamField>
+
+<ParamField body="nextBtn" type="NodeList | HTMLElement" required>
+  The next page button(s) to enable/disable based on pagination state
+</ParamField>
+
+<ParamField body="prevBtn" type="NodeList | HTMLElement" required>
+  The previous page button(s) to enable/disable based on pagination state
+</ParamField>
+
+**Initializes:**
+- `this.renderer` - SecureCharacterRenderer instance
+- `this.pagination` - SimpsonsPaginationManager instance
+- `this.lazyLoader` - ImageLazyLoader instance
+
+## Methods
+
+### loadInitial()
+
+Loads the first page of characters when the application starts.
+
+```javascript
+async loadInitial()
+```
+
+**Returns:** `Promise<void>`
+
+**Implementation:**
+
+```javascript
+async loadInitial() {
+    await this.loadPage(1);
+}
+```
+
+---
+
+### loadPage()
+
+Fetches and renders a specific page of characters, with error handling and state updates.
+
+```javascript
+async loadPage(page)
+```
+
+<ParamField body="page" type="number" required>
+  The page number to load (1-indexed)
+</ParamField>
+
+**Returns:** `Promise<void>`
+
+**Workflow:**
+
+<Steps>
+  <Step title="Show loading state">
+    Calls `renderer.showLoading()` to display loading indicator
+  </Step>
+  
+  <Step title="Fetch data">
+    Calls `pagination.loadPage(page)` to retrieve data (from cache or API)
+  </Step>
+  
+  <Step title="Handle empty results">
+    If no results, calls `renderer.showEmpty()` and disables navigation buttons
+  </Step>
+  
+  <Step title="Render characters">
+    Calls `renderer.renderCharacters(data.results)` with the fetched data
+  </Step>
+  
+  <Step title="Update navigation">
+    Calls `updateNavigationButtons(true)` to enable/disable buttons based on state
+  </Step>
+  
+  <Step title="Error handling">
+    On error, calls `renderer.showError()` with a retry callback
+  </Step>
+</Steps>
+
+**Example:**
+
+```javascript
+try {
+    const data = await this.pagination.loadPage(page);
+    
+    if (!data || data.results.length === 0) {
+        this.renderer.showEmpty();
+        this.updateNavigationButtons(false);
+        return;
+    }
+    
+    this.renderer.renderCharacters(data.results);
+    this.updateNavigationButtons(true);
+    
+} catch (error) {
+    this.renderer.showError(
+        'Failed to load information',
+        () => this.loadPage(this.pagination.state.currentPage)
+    );
+}
+```
+
+---
+
+### next()
+
+Navigates to the next page of characters if available.
+
+```javascript
+async next()
+```
+
+**Returns:** `Promise<void>`
+
+**Guards:** Returns early if `pagination.state.hasNextPage` is `false`
+
+**Implementation:**
+
+```javascript
+async next() {
+    if (!this.pagination.state.hasNextPage) return;
+    
+    const page = this.pagination.nextPage();
+    await this.loadPage(page);
+}
+```
+
+---
+
+### previous()
+
+Navigates to the previous page of characters if not on page 1.
+
+```javascript
+async previous()
+```
+
+**Returns:** `Promise<void>`
+
+**Guards:** Returns early if `pagination.state.currentPage <= 1`
+
+**Implementation:**
+
+```javascript
+async previous() {
+    if (this.pagination.state.currentPage <= 1) return;
+    
+    const page = this.pagination.prevPage();
+    await this.loadPage(page);
+}
+```
+
+---
+
+### updateNavigationButtons()
+
+Enables or disables navigation buttons based on current pagination state.
+
+```javascript
+updateNavigationButtons(hasResults)
+```
+
+<ParamField body="hasResults" type="boolean" required>
+  Whether the current page has any character results
+</ParamField>
+
+**Logic:**
+
+- **Previous button:** Disabled if `currentPage <= 1`
+- **Next button:** Disabled if `!hasResults` OR `hasNextPage === false`
+
+**Implementation:**
+
+```javascript
+const { currentPage, hasNextPage } = this.pagination.state;
+
+// Previous
+this.toggleButtonState(this.prevBtn, currentPage <= 1);
+
+// Next
+let disableNext = !hasResults || hasNextPage === false;
+this.toggleButtonState(this.nextBtn, disableNext);
+```
+
+---
+
+### toggleButtonState()
+
+Applies disabled state and styling to button(s).
+
+```javascript
+toggleButtonState(buttons, disabled)
+```
+
+<ParamField body="buttons" type="NodeList | HTMLElement">
+  Single button or NodeList of buttons to update
+</ParamField>
+
+<ParamField body="disabled" type="boolean" required>
+  Whether to disable the button(s)
+</ParamField>
+
+**Applied Changes:**
+
+```javascript
+button.disabled = disabled;
+button.classList.toggle('opacity-50', disabled);
+button.classList.toggle('cursor-not-allowed', disabled);
+button.classList.toggle('pointer-events-none', disabled);
+```
+
+## Usage Example
+
+```javascript
+import { ApiConsumer } from './api/api_consumer.js';
+
+const container = document.getElementById('characters-container');
+const nextBtn = document.querySelectorAll('.next-page-api');
+const prevBtn = document.querySelectorAll('.previous-page-api');
+
+const api = new ApiConsumer(container, nextBtn, prevBtn);
+
+// Load initial page
+await api.loadInitial();
+
+// Navigate
+await api.next();
+await api.previous();
+```
+
+## Responsibilities
+
+- **Orchestration:** Coordinates pagination, rendering, and lazy loading
+- **State Management:** Updates navigation buttons based on current page
+- **Error Handling:** Catches API errors and displays error UI with retry
+- **Loading States:** Shows loading, empty, and error states via renderer
+
+## Dependencies
+
+- **SecureCharacterRenderer:** Renders character cards and UI states
+- **SimpsonsPaginationManager:** Manages API calls, caching, and circuit breaker
+- **ImageLazyLoader:** Handles lazy loading of character images
+
+## Architecture Notes
+
+ApiConsumer acts as a **facade** that:
+
+1. Simplifies the interface for SimpsonsApp
+2. Encapsulates complex interactions between multiple components
+3. Ensures consistent error handling and state updates
+4. Provides a clean API for navigation (`next()`, `previous()`, `loadInitial()`)
+
+<CardGroup cols={2}>
+  <Card title="SecureCharacterRenderer" icon="image" href="./character-renderer">
+    Learn how characters are rendered securely to the DOM
+  </Card>
+  
+  <Card title="PaginationManager" icon="arrows-rotate" href="./pagination-manager">
+    Explore the pagination, caching, and circuit breaker logic
+  </Card>
+</CardGroup>

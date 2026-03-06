@@ -1,0 +1,129 @@
+---
+title: Introduction
+description: Welcome to The Simpsons Character Cards - an interactive web application showcasing characters from The Simpsons with 3D graphics
+---
+
+# Welcome to The Simpsons Character Cards
+
+A modern web application that brings The Simpsons characters to life through interactive cards and stunning 3D graphics powered by ThreeJS.
+
+<CardGroup cols={2}>
+  <Card title="Live Demo" icon="globe" href="https://thesimpsonscharactercards.netlify.app/">
+    Experience the app in action
+  </Card>
+  <Card title="View Source" icon="github" href="https://github.com/AndresLopezCorrales/The-Simpsons---Character-Cards">
+    Explore the code on GitHub
+  </Card>
+  <Card title="Features" icon="star" href="/features">
+    Discover what makes this app special
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/architecture/overview">
+    Learn about the technical design
+  </Card>
+</CardGroup>
+
+## What is This?
+
+The Simpsons Character Cards is a vanilla JavaScript web application that consumes [The Simpsons API](https://thesimpsonsapi.com/) to dynamically generate character cards. Each card displays information about characters from the beloved TV series, complete with images, biographical details, and smooth pagination.
+
+The application features:
+
+- **Interactive Character Cards** - Browse through hundreds of Simpsons characters with detailed information
+- **3D Homer Simpson Model** - An animated 3D model of Homer rendered using ThreeJS with orbit controls
+- **Modern Architecture** - Built with ES6 modules, class-based components, and separation of concerns
+- **Resilient API Integration** - Implements circuit breaker pattern, caching, and retry logic
+- **Responsive Design** - Fully responsive UI built with Tailwind CSS
+
+## Technology Stack
+
+<CardGroup cols={3}>
+  <Card title="Vanilla JavaScript" icon="js">
+    ES6+ modules with class-based architecture
+  </Card>
+  <Card title="ThreeJS" icon="cube">
+    3D graphics and model rendering
+  </Card>
+  <Card title="Tailwind CSS" icon="palette">
+    Utility-first responsive styling
+  </Card>
+  <Card title="The Simpsons API" icon="server">
+    RESTful API for character data
+  </Card>
+  <Card title="Netlify" icon="cloud">
+    Static site hosting and deployment
+  </Card>
+  <Card title="GLTF Models" icon="box-open">
+    3D model format for Homer character
+  </Card>
+</CardGroup>
+
+## Key Features
+
+<Note>
+This project demonstrates modern frontend development practices without relying on frameworks like React or Vue.
+</Note>
+
+### Character Browsing
+Navigate through an extensive collection of Simpsons characters with intuitive pagination controls. Each character card displays:
+- Character portrait with lazy loading
+- Name, age, and occupation
+- Gender information
+- Fallback images for missing data
+
+### 3D Interactive Model
+Experience a fully 3D Homer Simpson model that:
+- Auto-rotates for dynamic presentation
+- Supports orbit controls for user interaction
+- Renders smoothly with WebGL acceleration
+- Adapts to different screen sizes
+
+### Robust Error Handling
+The application includes production-ready error handling:
+- Circuit breaker pattern to prevent API cascading failures
+- Automatic retry logic with exponential backoff
+- Response caching with configurable TTL
+- Graceful degradation with user-friendly error messages
+
+### Performance Optimizations
+Built for speed and efficiency:
+- Image lazy loading to reduce initial load time
+- Request deduplication and caching
+- Efficient DOM manipulation
+- Responsive images with optimized CDN delivery
+
+## Quick Links
+
+<CardGroup cols={2}>
+  <Card title="Components Guide" icon="puzzle-piece" href="/components/simpsons-app">
+    Explore the core JavaScript classes
+  </Card>
+  <Card title="API Integration" icon="plug" href="/api/simpsons-api">
+    Learn about API consumption patterns
+  </Card>
+  <Card title="ThreeJS Setup" icon="cube" href="/threejs/setup">
+    Understand the 3D rendering pipeline
+  </Card>
+  <Card title="Styling System" icon="brush" href="/styling/tailwind-setup">
+    Discover the Tailwind configuration
+  </Card>
+</CardGroup>
+
+## Project Structure
+
+The application is organized into modular components:
+
+```
+src/
+├── js/
+│   ├── api/              # API consumption and pagination
+│   ├── render/           # Character card rendering
+│   ├── three/            # ThreeJS 3D setup
+│   └── utils/            # Utility functions
+├── models/               # 3D GLTF models
+├── img/                  # Static images
+└── fonts/                # Custom Simpsons font
+```
+
+<Tip>
+Ready to dive deeper? Start with the [Features](/features) page to understand what this app can do, or jump into the [Architecture Overview](/architecture/overview) to see how it's built.
+</Tip>
